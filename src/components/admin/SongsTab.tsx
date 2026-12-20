@@ -7,6 +7,7 @@ import { OwnerPickerDialog } from "./OwnerPickerDialog"
 import { OriginalSongPickerDialog } from "./OriginalSongPickerDialog"
 import { BadgeMenu } from "./BadgeMenu"
 import { ChordSourcesDialog } from "./ChordSourcesDialog"
+import { IconPencil, IconPlay, IconTrash } from "@/components/shared/Icons"
 
 // GET /api/admin/songs (src/db/queries/admin.ts, listSongsForAdmin)
 interface SongRow {
@@ -43,6 +44,8 @@ export function SongsTab({ focusId = null }: { focusId?: number | null }) {
   const [ownerFor, setOwnerFor] = useState<SongRow | null>(null)
   const [originalFor, setOriginalFor] = useState<SongRow | null>(null)
   const [sourcesFor, setSourcesFor] = useState<SongRow | null>(null)
+  // Sense confirmació per esborrar-ne moltes seguides: la paperera només surt amb això activat
+  const [deleteEnabled, setDeleteEnabled] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const requestIdRef = useRef(0)
 
@@ -145,10 +148,18 @@ export function SongsTab({ focusId = null }: { focusId?: number | null }) {
   }
 
   async function handleDelete(id: number, title: string) {
-    if (!confirm(tt.confirmEliminar(title))) return
-    const res = await fetch(`/api/songs/${id}`, { method: "DELETE" })
-    if (!res.ok) return
+    const toast = useToastStore.getState().show
+    // Fora de la llista de seguida, sense esperar la recàrrega
+    setSongs((prev) => prev.filter((s) => s.id !== id))
+    const res = await fetch(`/api/songs/${id}`, { method: "DELETE" }).catch(() => null)
+    if (res?.ok) toast(tt.toastEliminada(title), { type: "success" })
+    else toast(tt.toastErrorEliminar(title), { type: "error" })
     await reload()
+  }
+
+  /** El depurador (public/depurador/) amb la cançó oberta, com a la pestanya Transcripcions. */
+  function openDebugger(id: number) {
+    window.open(`/depurador#id=web-${id}&v=temps`, "depurador")
   }
 
   const kindLabel = (k: SongRow["kind"]) =>
@@ -192,6 +203,15 @@ export function SongsTab({ focusId = null }: { focusId?: number | null }) {
           <option value="bad">{tt.analisiDolenta}</option>
           <option value="outdated">{tt.analisiDesactualitzadaFiltre}</option>
         </select>
+        <button
+          type="button"
+          className={`btn-xs admin-delete-toggle ${deleteEnabled ? "danger is-on" : ""}`}
+          onClick={() => setDeleteEnabled((v) => !v)}
+          aria-pressed={deleteEnabled}
+          title={tt.eliminarActivatTitle}
+        >
+          <IconTrash /> {deleteEnabled ? tt.eliminarActivat : tt.eliminarDesactivat}
+        </button>
       </div>
       <table className="admin-songs-table">
         <thead>
@@ -301,9 +321,20 @@ export function SongsTab({ focusId = null }: { focusId?: number | null }) {
                     </button>
                   </span>
                 </td>
-                <td className="td-actions">
-                  <a href={`/app/editor?id=${s.id}`} className="btn-xs">
-                    {tt.editar}
+                <td className="td-actions admin-song-actions">
+                  {s.analysis && (
+                    <button
+                      type="button"
+                      className="btn-xs"
+                      onClick={() => openDebugger(s.id)}
+                      title={tt.obrirDepurador}
+                      aria-label={tt.obrirDepurador}
+                    >
+                      <IconPlay />
+                    </button>
+                  )}
+                  <a href={`/app/editor?id=${s.id}`} className="btn-xs" title={tt.editar} aria-label={tt.editar}>
+                    <IconPencil />
                   </a>
                   {s.analysis?.outdated && (
                     <button
@@ -314,9 +345,17 @@ export function SongsTab({ focusId = null }: { focusId?: number | null }) {
                       {tt.actualitzarAnalisi}
                     </button>
                   )}
-                  <button className="btn-xs danger" onClick={() => void handleDelete(s.id, s.title)}>
-                    {tt.eliminar}
-                  </button>
+                  {deleteEnabled && (
+                    <button
+                      type="button"
+                      className="btn-xs danger"
+                      onClick={() => void handleDelete(s.id, s.title)}
+                      title={tt.eliminar}
+                      aria-label={tt.eliminar}
+                    >
+                      <IconTrash />
+                    </button>
+                  )}
                 </td>
               </tr>
             ))

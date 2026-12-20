@@ -11172,6 +11172,26 @@ button.library-empty-btn {
   color: var(--muted);
   padding: 1.5rem;
 }
+.admin-song-actions .btn-xs {
+  padding: 0.28rem 0.45rem;
+  vertical-align: middle;
+}
+.admin-song-actions svg {
+  width: 13px;
+  height: 13px;
+}
+.admin-delete-toggle {
+  gap: 0.3rem;
+}
+.admin-delete-toggle.is-on {
+  background: var(--accent);
+  color: #fff;
+}
+.admin-delete-toggle.is-on:hover {
+  background: var(--accent);
+  color: #fff;
+  filter: brightness(1.08);
+}
 .styles-table .td-actions svg {
   width: 13px;
   height: 13px;
