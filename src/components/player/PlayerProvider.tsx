@@ -70,6 +70,8 @@ export interface PlayerActions {
   start: () => void
   close: () => void
   toggle: () => void
+  /** Atura el que soni o l'autoscroll. */
+  pause: () => void
   seek: (ms: number) => void
   setLoop: (l: LoopRange | null) => void
   /** Repeteix la secció que sona o, si ja es repeteix un tros, deixa de fer-ho. */
@@ -302,6 +304,10 @@ export function PlayerProvider({
         if (store.getState().scroll) readerRef.current.toggleAutoscroll()
         else if (ctrlRef.current) ctrlRef.current.toggle()
         else start()
+      },
+      pause: () => {
+        readerRef.current.stopAutoscroll()
+        ctrlRef.current?.pause()
       },
       seek,
       // Canviar de pestanya conserva si estava en marxa o en pausa

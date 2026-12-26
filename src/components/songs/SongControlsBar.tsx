@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { getT } from "@/lib/i18n"
 import { IconChordsAbove, IconChordsLeft, IconSharp, IconFlat } from "@/components/shared/Icons"
+import { usePlayerActions } from "@/components/player/PlayerProvider"
+import { TunerButton } from "@/components/tuner/TunerButton"
 import { PublicKeyMenu } from "./PublicKeyMenu"
 import {
   FONT_MAX,
@@ -13,7 +15,7 @@ import {
 
 /**
  * Barra flotant de controls de les pàgines públiques: transposició, notació,
- * lloc dels acords i mida. `children` s'afegeix al principi (el play del reproductor, i
+ * lloc dels acords, mida i afinador. Va dins el PlayerProvider. `children` s'afegeix al principi (el play del reproductor, i
  * anterior/següent al visor de cançoners). `top` és la fila del reproductor en pantalles
  * estretes, a sobre dels controls dins el mateix requadre.
  *
@@ -42,6 +44,7 @@ export function SongControlsBar({
   const [keyMenu, setKeyMenu] = useState<{ x: number; y: number } | null>(null)
   const closeKeyMenu = useCallback(() => setKeyMenu(null), [])
 
+  const { pause } = usePlayerActions()
   const [textMenu, setTextMenu] = useState(false)
   const textMenuRef = useRef<HTMLDivElement>(null)
   const textBtnRef = useRef<HTMLButtonElement>(null)
@@ -169,6 +172,7 @@ export function SongControlsBar({
               </button>
             </div>
           </div>
+          <TunerButton flats={c.flats} onOpen={pause} />
         </div>
       </div>
       <PublicKeyMenu

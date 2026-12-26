@@ -392,6 +392,17 @@ export const IconChordsAbove = (p: IconProps) =>
     p,
   )
 
+/** Afinador: un diapasó. */
+export const IconTuner = (p: IconProps) =>
+  svg(
+    <>
+      <path d="M8 3v7a4 4 0 0 0 8 0V3" />
+      <line x1="12" y1="14" x2="12" y2="21.5" />
+      <path d="M4.5 4.5v4M19.5 4.5v4" />
+    </>,
+    p,
+  )
+
 /** Repetir un tros. */
 export const IconLoop = (p: IconProps) =>
   svg(

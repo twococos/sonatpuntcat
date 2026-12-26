@@ -12433,3 +12433,309 @@ body:has(.se-page) {
     overflow: visible;
   }
 }
+
+/* ════════════════════════════════════════════════════════════
+   I. AFINADOR (src/components/tuner/)
+   ════════════════════════════════════════════════════════════ */
+.public-song-tuner-btn svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+.tuner-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  overflow-y: auto;
+  background: rgba(30, 24, 22, 0.35);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  animation: tuner-fade 0.22s ease;
+}
+@keyframes tuner-fade {
+  from {
+    opacity: 0;
+  }
+}
+.tuner {
+  --tuner-ok: #1f9d57;
+  width: min(23rem, 100%);
+  margin: auto;
+  padding: 1rem 1.2rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: #fff;
+  border-radius: 26px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
+  outline: none;
+  animation: tuner-in 0.32s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+@keyframes tuner-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.94);
+  }
+}
+.tuner-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.tuner-select {
+  width: auto;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  padding: 0.4rem 0.5rem;
+  border: none;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.05);
+  cursor: pointer;
+}
+.tuner-dial-wrap {
+  position: relative;
+  width: min(17rem, 100%);
+  aspect-ratio: 1;
+  margin: 0.4rem 0 0;
+}
+.tuner-dial {
+  --deg: 0deg;
+  --arc: 0;
+  --side: 1;
+  --hue: 145;
+  --hold: 0;
+  --level: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+/* Les marques no: ja giren amb l'atribut `transform`, que porta el seu centre */
+.tuner-dial circle,
+.tuner-needle {
+  transform-origin: 150px 150px;
+}
+.tuner-dial circle {
+  fill: none;
+}
+.tuner-track {
+  stroke: #ececea;
+  stroke-width: 10;
+}
+.tuner-tick {
+  stroke: #cfcfcb;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.tuner-tick.is-zero {
+  stroke: var(--tuner-ok);
+  stroke-width: 4;
+}
+/* Es mou amb el volum: es veu que sent la corda */
+.tuner-dial .tuner-glow {
+  fill: hsl(var(--hue) 70% 50% / calc(0.05 + var(--level) * 0.12));
+  transform: scale(calc(0.9 + var(--level) * 0.16));
+}
+/* De dalt fins al punt: com de lluny és */
+.tuner-arc {
+  stroke: hsl(var(--hue) 68% 46%);
+  stroke-width: 10;
+  stroke-linecap: round;
+  stroke-dasharray: var(--arc) 360;
+  transform: scaleX(var(--side)) rotate(-90deg);
+  transition: opacity 0.25s;
+}
+/* Afinada: l'anell es tanca per les dues bandes */
+.tuner-ring {
+  stroke: var(--tuner-ok);
+  stroke-width: 10;
+  stroke-dasharray: calc(var(--hold) * 361) 360;
+  transform: rotate(calc(-90deg - var(--hold) * 180deg));
+}
+.tuner-needle {
+  transform: rotate(var(--deg));
+  transition: opacity 0.25s;
+}
+.tuner-dial .tuner-needle circle {
+  fill: hsl(var(--hue) 68% 46%);
+  stroke: #fff;
+  stroke-width: 4;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.25));
+}
+.is-idle .tuner-needle,
+.is-idle .tuner-arc {
+  opacity: 0;
+}
+.tuner-pulse {
+  stroke: var(--tuner-ok);
+  stroke-width: 6;
+  opacity: 0;
+}
+.is-locked .tuner-pulse {
+  animation: tuner-pulse 0.9s ease-out;
+}
+@keyframes tuner-pulse {
+  from {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.28);
+  }
+}
+.tuner-note {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.tuner-note-name {
+  font-family: var(--song-body-font, inherit);
+  font-size: 5rem;
+  font-weight: 700;
+  line-height: 1;
+  transition: color 0.2s;
+  animation: tuner-note 0.2s ease;
+}
+.tuner-note-name sub {
+  font-size: 1.3rem;
+  font-weight: 600;
+  color: var(--muted);
+  vertical-align: baseline;
+}
+.tuner-note-name.is-empty {
+  color: #d4d4d0;
+}
+.is-ok .tuner-note-name {
+  color: var(--tuner-ok);
+}
+@keyframes tuner-note {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.tuner-cents {
+  position: absolute;
+  top: 70%;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.tuner-message {
+  min-height: 2.7em;
+  margin: 0.2rem 0 0.4rem;
+  display: flex;
+  align-items: center;
+  text-align: center;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.tuner-message.is-idle,
+.tuner-message.is-error {
+  font-weight: 500;
+  color: var(--muted);
+}
+.tuner-message.is-error {
+  font-size: 0.88rem;
+}
+.tuner-message.is-ok {
+  color: var(--tuner-ok);
+}
+.tuner-strings {
+  display: flex;
+  justify-content: center;
+  gap: 0.45rem;
+}
+.tuner-string {
+  position: relative;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform 0.18s cubic-bezier(0.2, 1.6, 0.4, 1),
+    background 0.2s,
+    border-color 0.2s,
+    color 0.2s;
+}
+.tuner-string:hover {
+  border-color: #b9b9b4;
+}
+.tuner-string.is-active {
+  border-color: var(--text);
+  transform: scale(1.14);
+}
+.tuner-string.is-done {
+  background: var(--tuner-ok);
+  border-color: var(--tuner-ok);
+  color: #fff;
+}
+.tuner-foot {
+  width: 100%;
+  margin-top: 1.1rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  font-size: 0.85rem;
+}
+.tuner-foot button {
+  font: inherit;
+  border: none;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0.35rem 0.6rem;
+  border-radius: 999px;
+}
+.tuner-foot button:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.06);
+}
+.tuner-foot button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.tuner-foot .tuner-auto.is-on {
+  background: rgba(0, 0, 0, 0.06);
+  color: var(--text);
+  font-weight: 600;
+}
+.tuner-a4 {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 380px) {
+  .tuner-string {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
+  .tuner-strings {
+    gap: 0.3rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tuner,
+  .tuner-overlay,
+  .tuner-note-name,
+  .is-locked .tuner-pulse {
+    animation: none;
+  }
+}

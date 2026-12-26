@@ -107,6 +107,36 @@ export const public_ = {
     diagramaAcord: (acord: string) => `Com es fa ${acord} a la guitarra`,
   },
 
+  // Afinador (src/components/tuner/)
+  tuner: {
+    titol: "Afinador",
+    tanca: "Tanca l'afinador",
+    afinacio: "Afinació",
+    afinacions: {
+      standard: "Guitarra estàndard",
+      dropD: "Drop D",
+      halfDown: "Mig to avall",
+      ukulele: "Ukulele",
+      chromatic: "Cromàtic",
+    },
+    cordes: "Cordes",
+    escolta: (nota: string) => `Afina i escolta el ${nota}`,
+    feta: "afinada",
+    demanant: "Deixa fer servir el micròfon…",
+    sensePermis: "Sense permís per al micròfon. Pots afinar d'oïda: clica una corda per sentir-la.",
+    senseMicro: "No s'ha trobat cap micròfon. Pots afinar d'oïda: clica una corda per sentir-la.",
+    tocaUna: "Toca una corda",
+    tocaAquesta: "Toca aquesta corda",
+    tensa: "Massa baixa: tensa la corda",
+    afluixa: "Massa alta: afluixa la corda",
+    afinada: "Afinada",
+    totes: "Totes les cordes afinades",
+    auto: "Corda automàtica",
+    a4: (hz: number) => `La ${hz} Hz`,
+    a4Baixa: "Baixa el La de referència",
+    a4Puja: "Puja el La de referència",
+  },
+
   // Reproductor «Toca-la» (src/components/player/)
   player: {
     tocala: "Toca-la",
