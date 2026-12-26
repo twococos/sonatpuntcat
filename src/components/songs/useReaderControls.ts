@@ -1,10 +1,13 @@
 "use client"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { scrollPxPerMs, type ScrollSpeed } from "@/lib/player/autoscroll"
 
 /**
  * Controls de lectura de les pàgines públiques (cançó i cançoner): notació,
- * mida de lletra i autoscroll. La transposició no hi és: en un cançoner cada
- * cançó té la seva, i la porta qui fa servir el hook.
+ * lloc dels acords, mida de lletra i autoscroll. La transposició no hi és: en un cançoner cada
+ * cançó té la seva, i la porta qui fa servir el hook. L'autoscroll es maneja
+ * des del reproductor (components/player), que també hi posa el temps de la
+ * cançó (`setSongMs`).
  */
 
 export const FONT_MIN = 12
@@ -14,24 +17,15 @@ export const FONT_DEFAULT = 14
 export const SEMITONES_MIN = -11
 export const SEMITONES_MAX = 11
 
-/* Velocitats: clarament més lentes que abans. El nivell 1 és un degoteig
-   adequat a lectura tranquil·la, i la corba s'aplana cap als nivells alts. */
-export const SCROLL_SPEEDS = [1, 2, 3, 4, 5] as const
-const SCROLL_PX_PER_TICK: Record<number, number> = {
-  1: 0.1,
-  2: 0.2,
-  3: 0.35,
-  4: 0.55,
-  5: 0.85,
-}
-
 export function useReaderControls() {
   const [flats, setFlats] = useState(false)
+  /** Acords a l'esquerra de cada vers, en lloc de sobre la lletra. */
+  const [chordsLeft, setChordsLeft] = useState(false)
   const [fontSize, setFontSize] = useState(FONT_DEFAULT)
-  const [scrollSpeed, setScrollSpeed] = useState<number>(2)
+  const [scrollSpeed, setScrollSpeed] = useState<ScrollSpeed>("normal")
   const [autoscroll, setAutoscroll] = useState(false)
-  const [speedMenuOpen, setSpeedMenuOpen] = useState(false)
-  const autoBtnRef = useRef<HTMLButtonElement>(null)
+  /** Temps en què la cançó recorre la lletra: dona la velocitat «Normal». */
+  const songMs = useRef(0)
 
   /* ── Autoscroll ──────────────────────────────────────────── */
 
@@ -47,12 +41,19 @@ export function useReaderControls() {
        per frame (típicament < 1 px) no es traduïa en cap moviment real.
        Acumulem aquí i només cridem scrollBy quan tenim ≥ 1 px sencer. */
     let acc = 0
+    /* L'alçada canvia amb la mida de lletra: es torna a mirar de tant en tant */
+    let height = 0
+    let measuredAt = -Infinity
+    lastScrollY.current = window.scrollY
 
     function tick(now: number) {
       const dt = now - last
       last = now
-      const pxPerMs = (SCROLL_PX_PER_TICK[scrollSpeed] ?? 0.2) / 16
-      acc += pxPerMs * dt
+      if (now - measuredAt > 500) {
+        height = document.querySelector<HTMLElement>(".public-song-card .song-body")?.offsetHeight ?? 0
+        measuredAt = now
+      }
+      acc += scrollPxPerMs(height, songMs.current, scrollSpeed) * dt
       if (acc >= 1) {
         const whole = Math.floor(acc)
         acc -= whole
@@ -80,25 +81,6 @@ export function useReaderControls() {
     }
   }, [autoscroll, scrollSpeed])
 
-  /* ── Tanca el popover de velocitat en clicar fora ────────── */
-
-  useEffect(() => {
-    if (!speedMenuOpen) return
-    function onDocClick(e: MouseEvent) {
-      if (!autoBtnRef.current) return
-      const t = e.target as Node
-      if (
-        autoBtnRef.current.contains(t) ||
-        (t instanceof Element && t.closest(".public-song-speed-popover"))
-      ) {
-        return
-      }
-      setSpeedMenuOpen(false)
-    }
-    document.addEventListener("mousedown", onDocClick)
-    return () => document.removeEventListener("mousedown", onDocClick)
-  }, [speedMenuOpen])
-
   const fontSmaller = useCallback(() => {
     setFontSize((f) => Math.max(FONT_MIN, f - 1))
   }, [])
@@ -107,32 +89,18 @@ export function useReaderControls() {
   }, [])
 
   const stopAutoscroll = useCallback(() => setAutoscroll(false), [])
+  const toggleAutoscroll = useCallback(() => setAutoscroll((v) => !v), [])
+  const setSongMs = useCallback((ms: number) => {
+    songMs.current = ms
+  }, [])
   const toggleFlats = useCallback(() => setFlats((v) => !v), [])
-
-  function pickSpeed(s: number) {
-    setScrollSpeed(s)
-    setSpeedMenuOpen(false)
-    setAutoscroll(true)
-  }
-
-  function onAutoClick() {
-    // Mòbil: obre popover de velocitat. Si l'autoscroll ja està actiu,
-    // un segon clic l'atura. Desktop: toggle directe.
-    if (autoscroll) {
-      setAutoscroll(false)
-      setSpeedMenuOpen(false)
-      return
-    }
-    if (typeof window !== "undefined" && window.matchMedia("(max-width: 640px)").matches) {
-      setSpeedMenuOpen((v) => !v)
-    } else {
-      setAutoscroll(true)
-    }
-  }
+  const toggleChordsLeft = useCallback(() => setChordsLeft((v) => !v), [])
 
   return {
     flats,
     toggleFlats,
+    chordsLeft,
+    toggleChordsLeft,
     fontSize,
     fontSmaller,
     fontBigger,
@@ -140,10 +108,8 @@ export function useReaderControls() {
     setScrollSpeed,
     autoscroll,
     stopAutoscroll,
-    speedMenuOpen,
-    pickSpeed,
-    onAutoClick,
-    autoBtnRef,
+    toggleAutoscroll,
+    setSongMs,
   }
 }
 

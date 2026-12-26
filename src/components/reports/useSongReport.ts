@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation"
 import { useToastStore } from "@/hooks/useToasts"
 import { getT } from "@/lib/i18n"
 import { contentHash } from "@/lib/reports/dedupe"
+import { mergeItem } from "@/lib/reports/merge"
 import type { ReportCategory, ReportInput, ReportItem } from "@/lib/schemas/report"
 
 /** Tipus d'error tal com els tria l'usuari (alguns comparteixen `kind` a la BD). */
@@ -60,6 +61,12 @@ export type ReportContext =
 
 const THANKS_MS = 3200
 
+/**
+ * Després d'una correcció: marcant sobre la cançó es continua en el mateix mode (sol haver-n'hi
+ * més d'una del mateix tipus) fins a `finishMarking`; des d'un formulari es va a la llista.
+ */
+const afterEdit = (s: ReportStep): ReportStep => (s.name === "mark" ? s : { name: "review" })
+
 export function useSongReport({
   songId,
   content,
@@ -101,15 +108,18 @@ export function useSongReport({
   }, [])
 
   const addItem = useCallback((item: ReportItem | ReportItem[]) => {
-    setItems((prev) => prev.concat(item))
-    setStep({ name: "review" })
+    setItems((prev) => (Array.isArray(item) ? item : [item]).reduce(mergeItem, prev))
+    setStep(afterEdit)
   }, [])
 
   /** Modifica ítems ja afegits (p. ex. un acord sobre lletra que s'ha afegit) i en pot afegir. */
   const editItems = useCallback((fn: (items: ReportItem[]) => ReportItem[]) => {
     setItems(fn)
-    setStep({ name: "review" })
+    setStep(afterEdit)
   }, [])
+
+  /** S'han acabat de marcar els errors d'aquest tipus: a la llista, per enviar-los. */
+  const finishMarking = useCallback(() => setStep({ name: "review" }), [])
 
   const addMore = useCallback(() => setStep({ name: "categories" }), [])
 
@@ -184,12 +194,13 @@ export function useSongReport({
       pickKind,
       addItem,
       editItems,
+      finishMarking,
       addMore,
       removeItem,
       back,
       send,
     }),
-    [step, items, comment, honeypot, open, reset, pickCategory, pickKind, addItem, editItems, addMore, removeItem, back, send],
+    [step, items, comment, honeypot, open, reset, pickCategory, pickKind, addItem, editItems, finishMarking, addMore, removeItem, back, send],
   )
 }
 

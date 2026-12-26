@@ -109,6 +109,8 @@ export class PlayerController {
   private mix: Mix = { ...DEFAULT_MIX }
   private rate: Record<PlayerMode, number> = { video: 1, solo: 1 }
   private destroyed = false
+  /** La UI és a l'autoscroll: no ha de sonar res (ni el vídeo que encara s'estigui carregant). */
+  private suspended = false
   /** Posició on ha de començar el vídeo quan estigui a punt. */
   private pendingPos: number | null = null
   /** Amb la pestanya amagada els temporitzadors van a batzegades: l'acompanyament no pot sonar. */
@@ -219,7 +221,7 @@ export class PlayerController {
         if (this.pendingPos !== null) this.clock.seek(this.pendingPos)
         this.pendingPos = null
         // Primer play: si el navegador no deixa arrencar el vídeo sol, l'usuari el prem
-        player.playVideo()
+        if (!this.suspended) player.playVideo()
       }
     } catch {
       this.onVideoError(-1)
@@ -386,7 +388,7 @@ export class PlayerController {
 
   /** Posició actual (ms de l'àudio original); en mode sol, el que ja se sent. */
   now(): number {
-    if (!this.clock) return 0
+    if (!this.clock) return this.pendingPos ?? 0
     if (this.clock instanceof AudioClock) return Math.max(this.clock.heardNow(), 0)
     return this.clock.now()
   }
@@ -441,13 +443,22 @@ export class PlayerController {
     if (this.mode === "solo") this.opts.onChange({ playing: false })
   }
 
+  setSuspended(suspended: boolean) {
+    this.suspended = suspended
+    if (suspended) this.pause()
+  }
+
   toggle() {
     if (this.isPlaying() || this.waitingSounds) this.pause()
     else this.play()
   }
 
   seek(ms: number) {
-    if (!this.clock) return
+    if (!this.clock) {
+      // El vídeo encara es carrega: hi començarà
+      this.pendingPos = ms
+      return
+    }
     this.clock.seek(ms)
     this.engine.resync(ms)
   }

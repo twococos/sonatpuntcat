@@ -7,6 +7,7 @@
 import { applyReportItems, fromLineModel, insertChordInText, toLineModel } from "../apply"
 import { contentHash, dedupeKey } from "../dedupe"
 import { lineDiff } from "../diff"
+import { mergeItem } from "../merge"
 import { parse } from "../../editor/model"
 import { reportItemSchema, type ReportItem } from "../../schemas/report"
 
@@ -251,6 +252,41 @@ test("lineDiff", () => {
     { type: "same", text: "e" },
     { type: "gap", count: 2 },
   ], "diff")
+})
+
+const rep = (block: number, chord_idx: number, from: string, to: string, scope = "one") =>
+  item({ kind: "chord_replace", block, line: L[block], chord_idx, from, to, scope })
+const rem = (block: number, chord_idx: number, chord: string) =>
+  item({ kind: "chord_remove", block, line: L[block], chord_idx, chord })
+const lyr = (start: number, end: number, from: string, to: string) =>
+  item({ kind: "lyric_replace", block: 1, line: L[1], start, end, from, to })
+const merge = (...its: ReportItem[]) => its.reduce(mergeItem, [] as ReportItem[])
+
+test("«tots» i un acord concret, en qualsevol ordre", () => {
+  const all = rep(1, 1, "F", "Dm", "all")
+  const one = rep(5, 0, "F", "Bb")
+  for (const its of [[all, one], [one, all]]) {
+    const r = apply(SONG, ...its)
+    assertEqual(r.failed, [], "cap falla")
+    assertEqual(r.content.split("\n")[5], "<ch>Bb</ch>La la <ch>G</ch>la", "mana el concret")
+    assertEqual(r.content.split("\n")[9], "<ch>Am</ch>Una altra <ch>Dm</ch>línia", "la resta, tots")
+  }
+  // Els «tots» no s'encadenen: F→G i G→C parteixen dels acords originals
+  const r = apply(SONG, all, rem(5, 0, "F"), rep(2, 1, "G", "F", "all"))
+  assertEqual(r.failed, [], "treure després de «tots»")
+  assertEqual(r.content.split("\n")[5], "La la <ch>F</ch>la", "treu i canvia")
+})
+
+test("mergeItem: tornar a tocar el mateix lloc", () => {
+  assertEqual(merge(rep(1, 1, "F", "Dm"), rep(1, 1, "F", "Bb")), [rep(1, 1, "F", "Bb")], "l'últim acord mana")
+  assertEqual(merge(rep(1, 1, "F", "Dm"), rep(1, 0, "Am", "C")).length, 2, "acords diferents")
+  assertEqual(merge(rem(1, 1, "F"), rem(1, 1, "F")), [], "sobra dos cops = desfet")
+  assertEqual(merge(rep(1, 1, "F", "Dm"), rem(1, 1, "F")), [rem(1, 1, "F")], "canvi → sobra")
+  assertEqual(merge(rep(1, 1, "F", "Dm", "all"), rep(5, 0, "F", "Bb", "all")).length, 1, "un sol «tots» per acord")
+  assertEqual(merge(rep(1, 1, "F", "Dm", "all"), rep(1, 1, "F", "Bb")).length, 2, "«tots» + concret")
+  assertEqual(merge(lyr(3, 6, "un ", "x"), lyr(0, 6, "En un ", "y")).length, 1, "lletra encavalcada")
+  assertEqual(merge(lyr(0, 2, "En", ""), lyr(0, 2, "En", "")), [], "lletra que sobra, desfeta")
+  assertEqual(merge(lyr(2, 2, "", "a"), lyr(2, 2, "", "b")).length, 2, "dues insercions conviuen")
 })
 
 if (failed) {

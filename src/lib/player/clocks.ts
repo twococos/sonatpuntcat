@@ -138,11 +138,18 @@ export class AudioClock implements MediaClock {
   }
 }
 
+/** Una lectura a menys d'això del destí d'un salt vol dir que el vídeo ja hi és. */
+const YT_ARRIVED_MS = 1000
+/** Temps durant el qual, després d'un salt, encara poden arribar lectures d'abans. */
+const YT_SEEK_SETTLE_MS = 1500
+
 export class YouTubeClock implements MediaClock {
   private state: number = YT_STATE.CUED
   private speed = 1
   private last = 0
   private smooth = new Smoother()
+  /** Salt pendent de confirmar: en pausa, YouTube pot no dir la posició nova fins al play. */
+  private pending: { ms: number; raw: number; until: number } | null = null
 
   constructor(private player: YTPlayer) {
     this.speed = player.getPlaybackRate() || 1
@@ -160,7 +167,15 @@ export class YouTubeClock implements MediaClock {
 
   now(): number {
     try {
-      this.last = this.smooth.read(this.player.getCurrentTime() * 1000, this.playing(), this.speed)
+      const raw = this.player.getCurrentTime() * 1000
+      const p = this.pending
+      if (p) {
+        const stale = raw === p.raw || performance.now() < p.until
+        if (stale && Math.abs(raw - p.ms) > YT_ARRIVED_MS) return this.last
+        this.pending = null
+        this.smooth.reset()
+      }
+      this.last = this.smooth.read(raw, this.playing(), this.speed)
     } catch {
       // l'iframe encara no respon: l'última posició
     }
@@ -184,8 +199,16 @@ export class YouTubeClock implements MediaClock {
   }
 
   seek(ms: number) {
-    this.player.seekTo(Math.max(ms, 0) / 1000, true)
-    this.last = ms
+    const target = Math.max(ms, 0)
+    let raw = NaN
+    try {
+      raw = this.player.getCurrentTime() * 1000
+    } catch {
+      // l'iframe encara no respon
+    }
+    this.pending = { ms: target, raw, until: performance.now() + YT_SEEK_SETTLE_MS }
+    this.player.seekTo(target / 1000, true)
+    this.last = target
     this.smooth.reset()
   }
 

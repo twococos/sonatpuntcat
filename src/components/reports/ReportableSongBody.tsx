@@ -8,7 +8,7 @@ import { blockLine, insertChordInText, normalizeChord, toLineModel } from "@/lib
 import { buildReportableHtml } from "@/lib/reports/render"
 import { respellAccidentals, transposeChord, type AccidentalMap } from "@/lib/transpose"
 import type { ReportItem } from "@/lib/schemas/report"
-import { IconChevronLeft, IconX } from "@/components/shared/Icons"
+import { IconCheck, IconChevronLeft, IconX } from "@/components/shared/Icons"
 import { ChordPicker, ReportPopover, SectionPicker, TextPicker } from "./ReportPopovers"
 import type { MarkKind, SongReport } from "./useSongReport"
 import { caretBox, caretFromPoint, selectionBoxes, wordBounds, type Pos, type Sel } from "./selection"
@@ -245,17 +245,19 @@ export function ReportableSongBody({
       setPopover(null)
       setMoveSource(null)
       setPendingSel(null)
+      setCaret(null)
       report.addItem(item)
     },
     [report],
   )
 
-  /** Treu els estats a mitges i passa a la llista (després de modificar ítems). */
+  /** Treu els estats a mitges i modifica els ítems. */
   const editItems = useCallback(
     (fn: (items: ReportItem[]) => ReportItem[]) => {
       setPopover(null)
       setMoveSource(null)
       setPendingSel(null)
+      setCaret(null)
       report.editItems(fn)
     },
     [report],
@@ -607,6 +609,11 @@ export function ReportableSongBody({
                 }}
               >
                 {t.alFinal}
+              </button>
+            )}
+            {report.items.length > 0 && !pendingSel && (
+              <button type="button" className="rp-btn" onClick={report.finishMarking} title={t.fetTitle}>
+                <IconCheck /> {t.fet}
               </button>
             )}
             <button type="button" className="rp-icon-btn" onClick={report.close} aria-label={t.cancel} title={t.cancel}>

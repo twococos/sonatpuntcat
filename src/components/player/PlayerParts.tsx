@@ -1,19 +1,27 @@
 "use client"
 /**
  * Peces del reproductor que comparteixen el panell (escriptori) i la franja (pantalles estretes):
- * l'acord que sona amb la tira de compassos que vénen, xips de secció, selector de mode i ajustos
- * (ritme, mescla, velocitat). Les que depenen de la posició l'escriuen al DOM a cada frame.
+ * l'acord que sona amb la tira de compassos que vénen, seccions, selector de mode, estil i ajustos
+ * (mescla, velocitat). Les que depenen de la posició l'escriuen al DOM a cada frame.
  */
 
-import { useId, useMemo, useRef } from "react"
+import { useEffect, useId, useMemo, useRef, useState } from "react"
 import { useSession } from "next-auth/react"
 import { parse } from "@/lib/editor/model"
 import { getT } from "@/lib/i18n"
 import { ALL_FLATS, ALL_SHARPS, respellAccidentals, transposeChord } from "@/lib/transpose"
-import { RATE_RANGE, type MixTrack } from "@/lib/player/options"
+import { RATE_RANGE, type MixTrack, type PlayerTab } from "@/lib/player/options"
 import { indexAt } from "@/lib/player/timeline"
-import { usePlayer, usePlayerActions, usePlayerFrame, usePlayerView } from "./PlayerProvider"
-import { IconPause, IconPlay } from "@/components/shared/Icons"
+import { SCROLL_SPEEDS } from "@/lib/player/autoscroll"
+import { useIsPlaying, usePlayer, usePlayerActions, usePlayerFrame, usePlayerScroll, usePlayerView } from "./PlayerProvider"
+import {
+  IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
+  IconChevronUp,
+  IconPause,
+  IconPlay,
+} from "@/components/shared/Icons"
 
 /** Nom de cada bloc <sec> del content que es veu (amb arranjament ràpid, l'arranjat). */
 function useSectionNames(): Map<number, string> {
@@ -220,87 +228,247 @@ export function NowPlaying({ compact = false }: { compact?: boolean }) {
   )
 }
 
-export function SectionChips({ compact = false }: { compact?: boolean }) {
+/** 83 000 → «1:23». */
+const clockTime = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`
+
+/**
+ * Seccions: l'anterior, la que sona i la següent, que van passant amb la cançó. Clicar les dels
+ * costats hi salta; clicar la del mig desplega la llista sencera. `compact` (la franja): als
+ * costats només hi ha les fletxes i la llista s'obre cap amunt.
+ */
+export function SectionNav({ compact = false }: { compact?: boolean }) {
+  const tp = getT().public.player
   const timeline = usePlayer((s) => s.timeline)
   const actions = usePlayerActions()
   const names = useSectionNames()
+  const rootRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const current = useRef(-2)
+  const listId = useId()
+  const [current, setCurrent] = useState(0)
+  const [open, setOpen] = useState(false)
+  const starts = useMemo(() => (timeline?.sections ?? []).map((s) => ({ t: s.start })), [timeline])
 
-  usePlayerFrame((now) => {
-    const tl = timeline
+  // Només es torna a pintar quan canvia de secció. Amb una mica de marge: en saltar a l'inici d'una
+  // secció, el vídeo pot caure uns mil·lisegons abans.
+  usePlayerFrame((now) => setCurrent(Math.max(indexAt(starts, now + 150), 0)))
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: PointerEvent) => {
+      if (e.target instanceof Node && !rootRef.current?.contains(e.target)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false)
+    }
+    document.addEventListener("pointerdown", onDown)
+    document.addEventListener("keydown", onKey)
+    return () => {
+      document.removeEventListener("pointerdown", onDown)
+      document.removeEventListener("keydown", onKey)
+    }
+  }, [open])
+
+  // La secció que sona, a la vista dins la llista (sense moure la pàgina)
+  useEffect(() => {
     const list = listRef.current
-    if (!tl || !list) return
-    const i = indexAt(tl.sections.map((s) => ({ t: s.start })), now)
-    if (i === current.current) return
-    current.current = i
-    list.querySelectorAll<HTMLElement>("[data-si]").forEach((el) => {
-      const on = Number(el.dataset.si) === i
-      el.classList.toggle("is-on", on)
-      if (on && compact) el.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" })
-    })
-  })
+    const el = list?.querySelector<HTMLElement>("[aria-current]")
+    if (list && el) list.scrollTop = el.offsetTop - (list.clientHeight - el.offsetHeight) / 2
+  }, [open, current])
 
-  if (!timeline || timeline.sections.length === 0) return null
+  const sections = timeline?.sections ?? []
+  if (sections.length === 0) return null
+  const nameOf = (i: number) => (sections[i] ? (names.get(sections[i].block) ?? "?") : "")
+  const go = (i: number) => {
+    actions.seek(sections[i].start)
+    setOpen(false)
+  }
+  const side = (i: number, dir: "prev" | "next") => {
+    const label = dir === "prev" ? tp.seccioAnterior : tp.seccioSeguent
+    return (
+      <button
+        type="button"
+        className={`player-section-side is-${dir}`}
+        onClick={() => go(i)}
+        disabled={!sections[i]}
+        aria-label={sections[i] ? `${label}: ${nameOf(i)}` : label}
+        title={sections[i] ? `${label}: ${nameOf(i)}` : undefined}
+      >
+        {dir === "prev" && <IconChevronLeft />}
+        {!compact && <span key={i}>{nameOf(i)}</span>}
+        {dir === "next" && <IconChevronRight />}
+      </button>
+    )
+  }
+
   return (
-    <div ref={listRef} className={`player-sections${compact ? " is-compact" : ""}`} role="list">
-      {timeline.sections.map((s, i) => (
+    <div ref={rootRef} className={`player-sections${compact ? " is-compact" : ""}`}>
+      <div className="player-section-nav">
+        {side(current - 1, "prev")}
         <button
-          key={`${s.block}-${s.rep}-${s.start}`}
           type="button"
-          role="listitem"
-          className="player-section-chip"
-          data-si={i}
-          onClick={() => actions.seek(s.start)}
+          className="player-section-now"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-controls={listId}
+          title={tp.totesLesSeccions}
         >
-          {names.get(s.block) ?? "?"}
+          <span key={current}>{nameOf(current)}</span>
+          {open ? <IconChevronUp /> : <IconChevronDown />}
         </button>
-      ))}
+        {side(current + 1, "next")}
+      </div>
+      {open && (
+        <div ref={listRef} id={listId} className="player-section-list" aria-label={tp.seccions} role="group">
+          {sections.map((s, i) => (
+            <button
+              key={`${s.block}-${s.rep}-${s.start}`}
+              type="button"
+              className={i < current ? "is-past" : undefined}
+              aria-current={i === current ? "true" : undefined}
+              onClick={() => go(i)}
+            >
+              <span>{nameOf(i)}</span>
+              <time>{clockTime(s.start)}</time>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
 
+/** Pestanyes: cançó (si el vídeo es pot fer servir), acompanyament i autoscroll. */
 export function ModeSwitch() {
   const tp = getT().public.player
-  const mode = usePlayer((s) => s.mode)
+  const tab = usePlayer<PlayerTab>((s) => (s.scroll ? "scroll" : s.mode))
   const videoOk = usePlayer((s) => s.videoOk)
+  const syncable = usePlayer((s) => s.syncable)
   const actions = usePlayerActions()
-  if (!videoOk) return null
+  if (!syncable) return null
+  const tabs: { id: PlayerTab; label: string; hint: string }[] = [
+    ...(videoOk ? [{ id: "video" as const, label: tp.modeVideo, hint: tp.modeVideoHint }] : []),
+    { id: "solo", label: tp.modeSolo, hint: tp.modeSoloHint },
+    { id: "scroll", label: tp.modeScroll, hint: tp.modeScrollHint },
+  ]
   return (
     <div className="player-mode" role="radiogroup" aria-label={tp.modeAria}>
-      {(["video", "solo"] as const).map((m) => (
+      {tabs.map((m) => (
         <button
-          key={m}
+          key={m.id}
           type="button"
           role="radio"
-          aria-checked={mode === m}
-          className={`player-mode-btn${mode === m ? " is-active" : ""}`}
-          onClick={() => actions.setMode(m)}
-          title={m === "video" ? tp.modeVideoHint : tp.modeSoloHint}
+          aria-checked={tab === m.id}
+          className={`player-mode-btn${tab === m.id ? " is-active" : ""}`}
+          onClick={() => actions.setTab(m.id)}
+          title={m.hint}
         >
-          {m === "video" ? tp.modeVideo : tp.modeSolo}
+          {m.label}
         </button>
       ))}
     </div>
   )
 }
 
-/** Ajustos: en mode vídeo només la velocitat; en mode sol, també el ritme i la mescla. */
-export function PlayerSettings() {
+/** Velocitats de l'autoscroll. */
+export function ScrollSpeeds() {
+  const tp = getT().public.player
+  const { scrollSpeed, setScrollSpeed } = usePlayerScroll()
+  return (
+    <div className="player-speeds" role="radiogroup" aria-label={tp.velocitatScroll}>
+      {SCROLL_SPEEDS.map((s) => (
+        <button
+          key={s}
+          type="button"
+          role="radio"
+          aria-checked={scrollSpeed === s}
+          className={`player-speed-btn${scrollSpeed === s ? " is-active" : ""}`}
+          onClick={() => setScrollSpeed(s)}
+        >
+          {tp.velocitatsScroll[s]}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Pestanya «Autoscroll»: només la velocitat. */
+export function ScrollSettings() {
+  const tp = getT().public.player
+  return (
+    <div className="player-scroll">
+      <span className="player-field-label">{tp.velocitat}</span>
+      <ScrollSpeeds />
+      <p className="player-hint">{tp.velocitatScrollHint}</p>
+    </div>
+  )
+}
+
+/** Estil de l'acompanyament: el més important d'aquesta pestanya, a sobre dels acords. */
+export function StylePicker() {
   const tp = getT().public.player
   const { data: session } = useSession()
   const isAdmin = session?.user?.role === "admin"
-  const mode = usePlayer((s) => s.mode)
+  const solo = usePlayer((s) => s.mode === "solo")
   const style = usePlayer((s) => s.style)
   const styleSource = usePlayer((s) => s.styleSource)
   const detected = usePlayer((s) => s.detected)
   const fixedStyle = usePlayer((s) => s.fixedStyle)
-  const mix = usePlayer((s) => s.mix)
   const styles = usePlayer((s) => s.styles)
-  const tracks = usePlayer((s) => s.tracks)
   const soundsLoading = usePlayer((s) => s.soundsLoading)
-  const rate = usePlayer((s) => s.rate)
+  const ready = usePlayer((s) => s.status === "ready")
+  const actions = usePlayerActions()
   const styleName = (id: string) => styles.find((st) => st.id === id)?.name ?? id
+  if (!solo) return null
+  return (
+    <div className="player-style">
+      <label className="player-field">
+        <span className="player-field-label">
+          {tp.ritme} <span className="player-field-note">· {tp.ritmeFont[styleSource]}</span>
+        </span>
+        <select
+          className="player-select"
+          value={style}
+          disabled={!ready}
+          onChange={(e) => actions.setStyle(e.target.value)}
+        >
+          {styles.map((st) => (
+            <option key={st.id} value={st.id}>
+              {st.hidden ? `${st.name} ${tp.ocult}` : st.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {soundsLoading && <p className="player-hint">{tp.carregantSons}</p>}
+      {detected && styleSource !== "detected" && (
+        <p className="player-hint">
+          {tp.ritmeDetectat(styleName(detected.style), Math.round(detected.confidence * 100))}
+        </p>
+      )}
+      {isAdmin && ready && (
+        <div className="player-admin-row">
+          {style !== fixedStyle && (
+            <button type="button" className="player-link-btn" onClick={() => void actions.fixStyle(style)}>
+              {tp.fixaRitme}
+            </button>
+          )}
+          {fixedStyle && (
+            <button type="button" className="player-link-btn" onClick={() => void actions.fixStyle(null)}>
+              {tp.treuRitmeFixat}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Ajustos: en mode vídeo només la velocitat; en mode sol, també la mescla. */
+export function PlayerSettings() {
+  const tp = getT().public.player
+  const mode = usePlayer((s) => s.mode)
+  const mix = usePlayer((s) => s.mix)
+  const tracks = usePlayer((s) => s.tracks)
+  const rate = usePlayer((s) => s.rate)
   const mixTracks: MixTrack[] = [...tracks, "click"]
   const marksId = useId()
   const ready = usePlayer((s) => s.status === "ready")
@@ -313,44 +481,6 @@ export function PlayerSettings() {
 
       {mode === "solo" && (
         <>
-          <label className="player-field">
-            <span className="player-field-label">
-              {tp.ritme} <span className="player-field-note">· {tp.ritmeFont[styleSource]}</span>
-            </span>
-            <select
-              className="player-select"
-              value={style}
-              disabled={!ready}
-              onChange={(e) => actions.setStyle(e.target.value)}
-            >
-              {styles.map((st) => (
-                <option key={st.id} value={st.id}>
-                  {st.hidden ? `${st.name} ${tp.ocult}` : st.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {soundsLoading && <p className="player-hint">{tp.carregantSons}</p>}
-          {detected && styleSource !== "detected" && (
-            <p className="player-hint">
-              {tp.ritmeDetectat(styleName(detected.style), Math.round(detected.confidence * 100))}
-            </p>
-          )}
-          {isAdmin && ready && (
-            <div className="player-admin-row">
-              {style !== fixedStyle && (
-                <button type="button" className="player-link-btn" onClick={() => void actions.fixStyle(style)}>
-                  {tp.fixaRitme}
-                </button>
-              )}
-              {fixedStyle && (
-                <button type="button" className="player-link-btn" onClick={() => void actions.fixStyle(null)}>
-                  {tp.treuRitmeFixat}
-                </button>
-              )}
-            </div>
-          )}
-
           <fieldset className="player-mix">
             <legend className="player-field-label">{tp.mescla}</legend>
             {mixTracks.map((k) => (
@@ -396,6 +526,38 @@ export function PlayerSettings() {
   )
 }
 
+function MiniPlay() {
+  const tp = getT().public.player
+  const playing = useIsPlaying()
+  const loading = usePlayer((s) => !s.scroll && s.status === "loading")
+  const actions = usePlayerActions()
+  return (
+    <button
+      type="button"
+      className={`player-mini-play${playing ? " is-playing" : ""}`}
+      onClick={actions.toggle}
+      disabled={loading}
+      aria-label={playing ? tp.pausa : tp.play}
+      title={playing ? tp.pausa : tp.play}
+    >
+      {playing ? <IconPause /> : <IconPlay />}
+    </button>
+  )
+}
+
+/** Reproductor plegat a la pestanya «Autoscroll»: play/pausa i velocitat. */
+export function ScrollMini() {
+  const tp = getT().public.player
+  const { scrollSpeed } = usePlayerScroll()
+  return (
+    <div className="player-mini">
+      <MiniPlay />
+      <span className="player-mini-next">{tp.modeScroll}</span>
+      <span className="player-mini-sec">{tp.velocitatsScroll[scrollSpeed]}</span>
+    </div>
+  )
+}
+
 /**
  * Reproductor plegat (columna del visor de cançoners): l'acord que sona i el que ve, la secció
  * i play/pausa. És el mínim per tocar-hi sense mirar el panell.
@@ -403,9 +565,6 @@ export function PlayerSettings() {
 export function PlayerMini() {
   const tp = getT().public.player
   const timeline = usePlayer((s) => s.timeline)
-  const playing = usePlayer((s) => s.playing)
-  const loading = usePlayer((s) => s.status === "loading")
-  const actions = usePlayerActions()
   const show = useShowChord()
   const names = useSectionNames()
   const nowRef = useRef<HTMLSpanElement>(null)
@@ -437,16 +596,7 @@ export function PlayerMini() {
 
   return (
     <div className="player-mini">
-      <button
-        type="button"
-        className={`player-mini-play${playing ? " is-playing" : ""}`}
-        onClick={actions.toggle}
-        disabled={loading}
-        aria-label={playing ? tp.pausa : tp.play}
-        title={playing ? tp.pausa : tp.play}
-      >
-        {playing ? <IconPause /> : <IconPlay />}
-      </button>
+      <MiniPlay />
       <span ref={nowRef} className="player-chord-now player-mini-now" title={tp.acordAra}>
         —
       </span>

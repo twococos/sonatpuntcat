@@ -7,17 +7,28 @@
  *    plegar (l'iframe no es desmunta mai: plegar-lo no l'atura), i `PlayerStrip` és una franja
  *    sobre la barra de controls amb l'acord, les seccions i un full d'ajustos.
  *  - `PlayerButton`: primer botó de la barra de controls. Obre el reproductor i després fa de
- *    play/pausa.
+ *    play/pausa. En una cançó sense sincronització només hi ha l'autoscroll.
  */
 
 import { useSession } from "next-auth/react"
 import { getT } from "@/lib/i18n"
 import { IconPause, IconPlay, IconSettings, IconX, IconChevronDown, IconChevronUp } from "@/components/shared/Icons"
-import { ModeSwitch, NowPlaying, PlayerMini, PlayerSettings, SectionChips } from "./PlayerParts"
-import { usePlayer, usePlayerActions } from "./PlayerProvider"
+import type { PlayerAvailability } from "@/lib/player/options"
+import {
+  ModeSwitch,
+  NowPlaying,
+  PlayerMini,
+  PlayerSettings,
+  ScrollMini,
+  ScrollSettings,
+  ScrollSpeeds,
+  SectionNav,
+  StylePicker,
+} from "./PlayerParts"
+import { useIsPlaying, usePlayer, usePlayerActions } from "./PlayerProvider"
 
-/** El reproductor no surt si la sincronització és dolenta, llevat dels admins (amb avís). */
-export function usePlayerAllowed(quality: { ok: boolean } | null): { allowed: boolean; warn: boolean } {
+/** La cançó no es pot sentir si la sincronització és dolenta, llevat dels admins (amb avís). */
+export function usePlayerAllowed(quality: PlayerAvailability | null): { allowed: boolean; warn: boolean } {
   const { data: session } = useSession()
   const isAdmin = session?.user?.role === "admin"
   if (!quality) return { allowed: false, warn: false }
@@ -25,11 +36,11 @@ export function usePlayerAllowed(quality: { ok: boolean } | null): { allowed: bo
   return { allowed: isAdmin, warn: isAdmin }
 }
 
-export function PlayerButton() {
+export function PlayerButton({ syncable }: { syncable: boolean }) {
   const tp = getT().public.player
   const open = usePlayer((s) => s.open)
-  const playing = usePlayer((s) => s.playing)
-  const loading = usePlayer((s) => s.open && s.status === "loading")
+  const playing = useIsPlaying()
+  const loading = usePlayer((s) => s.open && !s.scroll && s.status === "loading")
   const actions = usePlayerActions()
   if (!open) {
     return (
@@ -40,9 +51,10 @@ export function PlayerButton() {
           onClick={actions.start}
           onPointerEnter={actions.prefetch}
           onFocus={actions.prefetch}
-          title={tp.tocalaTitle}
+          aria-label={syncable ? tp.tocala : tp.modeScroll}
+          title={syncable ? tp.tocalaTitle : tp.autoscrollTitle}
         >
-          <IconPlay /> <span className="player-start-label">{tp.tocala}</span>
+          <IconPlay />
         </button>
       </div>
     )
@@ -106,15 +118,17 @@ export function PlayerPanel({
 }) {
   const tp = getT().public.player
   const mode = usePlayer((s) => s.mode)
+  const scroll = usePlayer((s) => s.scroll)
+  const syncable = usePlayer((s) => s.syncable)
   const videoOk = usePlayer((s) => s.videoOk)
   const collapsed = usePlayer((s) => s.videoCollapsed)
   const actions = usePlayerActions()
-  const showVideo = mode === "video" && videoOk
+  const showVideo = mode === "video" && videoOk && !scroll
 
   return (
     <aside className={`player-panel${folded ? " is-folded" : ""}`} aria-label={tp.titol}>
       <div className="player-panel-head">
-        <span className="player-title">{tp.titol}</span>
+        <span className="player-title">{syncable ? tp.titol : tp.modeScroll}</span>
         <span className="player-panel-head-actions">
           {onFold && (
             <button
@@ -133,25 +147,34 @@ export function PlayerPanel({
           </button>
         </span>
       </div>
-      {folded && <PlayerMini />}
+      {folded && (scroll ? <ScrollMini /> : <PlayerMini />)}
       <ModeSwitch />
-      <div className={`player-video-box${showVideo ? "" : " is-hidden"}${collapsed ? " is-collapsed" : ""}`}>
-        <div className="player-video" ref={actions.setVideoElement} />
-        <button
-          type="button"
-          className="player-video-toggle"
-          onClick={() => actions.setVideoCollapsed(!collapsed)}
-          aria-label={collapsed ? tp.videoMostra : tp.videoAmaga}
-          title={collapsed ? tp.videoMostra : tp.videoAmaga}
-        >
-          {collapsed ? <IconChevronUp /> : <IconChevronDown />}
-        </button>
-      </div>
-      <StatusLine />
-      <NowPlaying />
-      <SectionChips />
-      <FollowButton />
-      <PlayerSettings />
+      {syncable && (
+        <div className={`player-video-box${showVideo ? "" : " is-hidden"}${collapsed ? " is-collapsed" : ""}`}>
+          <div className="player-video" ref={actions.setVideoElement} />
+          <button
+            type="button"
+            className="player-video-toggle"
+            onClick={() => actions.setVideoCollapsed(!collapsed)}
+            aria-label={collapsed ? tp.videoMostra : tp.videoAmaga}
+            title={collapsed ? tp.videoMostra : tp.videoAmaga}
+          >
+            {collapsed ? <IconChevronUp /> : <IconChevronDown />}
+          </button>
+        </div>
+      )}
+      {scroll ? (
+        <ScrollSettings />
+      ) : (
+        <>
+          <StatusLine />
+          <StylePicker />
+          <NowPlaying />
+          <SectionNav />
+          <FollowButton />
+          <PlayerSettings />
+        </>
+      )}
       {warn && <p className="player-warn">{tp.avisAdmin}</p>}
     </aside>
   )
@@ -160,23 +183,33 @@ export function PlayerPanel({
 export function PlayerStrip({ warn }: { warn: boolean }) {
   const tp = getT().public.player
   const settingsOpen = usePlayer((s) => s.settingsOpen)
+  const scroll = usePlayer((s) => s.scroll)
+  const syncable = usePlayer((s) => s.syncable)
   const actions = usePlayerActions()
   return (
     <>
       <div className="player-strip" role="region" aria-label={tp.titol}>
-        <NowPlaying compact />
-        <SectionChips compact />
-        <FollowButton compact />
-        <button
-          type="button"
-          className={`player-icon-btn${settingsOpen ? " is-active" : ""}`}
-          onClick={() => actions.setSettingsOpen(!settingsOpen)}
-          aria-label={tp.ajustos}
-          aria-expanded={settingsOpen}
-          title={tp.ajustos}
-        >
-          <IconSettings />
-        </button>
+        {scroll ? (
+          <ScrollSpeeds />
+        ) : (
+          <>
+            <NowPlaying compact />
+            <SectionNav compact />
+            <FollowButton compact />
+          </>
+        )}
+        {syncable && (
+          <button
+            type="button"
+            className={`player-icon-btn${settingsOpen ? " is-active" : ""}`}
+            onClick={() => actions.setSettingsOpen(!settingsOpen)}
+            aria-label={tp.ajustos}
+            aria-expanded={settingsOpen}
+            title={tp.ajustos}
+          >
+            <IconSettings />
+          </button>
+        )}
         <button type="button" className="player-icon-btn" onClick={actions.close} aria-label={tp.tancar} title={tp.tancar}>
           <IconX />
         </button>
@@ -189,10 +222,17 @@ export function PlayerStrip({ warn }: { warn: boolean }) {
               <IconX />
             </button>
           </div>
-          <StatusLine />
+          {!scroll && <StatusLine />}
           <ModeSwitch />
-          <SectionChips />
-          <PlayerSettings />
+          {scroll ? (
+            <ScrollSettings />
+          ) : (
+            <>
+              <StylePicker />
+              <SectionNav />
+              <PlayerSettings />
+            </>
+          )}
           {warn && <p className="player-warn">{tp.avisAdmin}</p>}
         </div>
       )}

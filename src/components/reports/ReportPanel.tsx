@@ -1,15 +1,18 @@
 "use client"
 import { useLayoutEffect, useRef, useState, type RefObject } from "react"
 import { createPortal } from "react-dom"
+import { useRouter } from "next/navigation"
+import { useSession } from "next-auth/react"
 import { getT } from "@/lib/i18n"
 import { describeItem } from "@/lib/reports/describe"
 import { CHROMATIC, respellAccidentals, transposeChord, type AccidentalMap } from "@/lib/transpose"
 import { REPORT_CATEGORIES, type MetaField, type ReportItem } from "@/lib/schemas/report"
-import { IconCheckCircle, IconChevronLeft, IconChevronRight, IconPlus, IconX } from "@/components/shared/Icons"
+import { IconCheckCircle, IconChevronLeft, IconChevronRight, IconPencil, IconPlus, IconX } from "@/components/shared/Icons"
 import { UI_KINDS, type FormKind, type SongReport } from "./useSongReport"
 import { navBottom } from "./ReportButton"
 
 export interface ReportSongMeta {
+  id: number
   title: string
   artist: string
   album: string | null
@@ -41,6 +44,9 @@ export function ReportPanel({
 }) {
   const t = getT().public.report
   const { step } = report
+  const router = useRouter()
+  const { data: session } = useSession()
+  const isAdmin = session?.user?.role === "admin"
   const visible = step.name !== "closed" && step.name !== "mark"
   const panelRef = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null)
@@ -61,6 +67,9 @@ export function ReportPanel({
   }, [visible, anchorRef])
 
   if (!visible) return null
+
+  /** Admin: a l'editor, com des de la pestanya «Cançons» (també en mòbil). */
+  const editSong = () => router.push(`/app/editor?id=${song.id}`)
 
   const show = (chord: string) => respellAccidentals(transposeChord(chord, semitones), notation)
   const canGoBack = step.name === "kinds" || step.name === "form" || (step.name === "categories" && report.items.length > 0)
@@ -105,6 +114,14 @@ export function ReportPanel({
                   <small>{t.categoryHints[c]}</small>
                 </button>
               ))}
+              {isAdmin && (
+                <button type="button" className="rp-category rp-category-edit" onClick={editSong}>
+                  <strong>
+                    <IconPencil /> {t.editaCanco}
+                  </strong>
+                  <small>{t.editaCancoHint}</small>
+                </button>
+              )}
             </div>
           </>
         )}

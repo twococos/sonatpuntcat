@@ -11,7 +11,8 @@ import { PublicSongCard, type PublicSongData } from "./PublicSongCard"
 import { SongControlsBar } from "./SongControlsBar"
 import { useReaderControls } from "./useReaderControls"
 import { youtubeVideoId } from "@/lib/youtube"
-import { PlayerProvider, usePlayerOptional } from "@/components/player/PlayerProvider"
+import type { PlayerAvailability } from "@/lib/player/options"
+import { PlayerProvider, usePlayer } from "@/components/player/PlayerProvider"
 import { PlayerButton, PlayerPanel, PlayerStrip, usePlayerAllowed } from "@/components/player/PlayerPanel"
 import { SyncedSongBody } from "@/components/player/SyncedSongBody"
 
@@ -33,9 +34,10 @@ interface Props {
   songbooks?: Array<SongbookCardData & { from_song_id: number }>
   /**
    * Reproductor «Toca-la»: la cançó té una anàlisi vigent amb aquesta qualitat de
-   * sincronització (null = no en té). Amb `ok: false` només el veuen els admins.
+   * sincronització (null = no en té). Amb `ok: false` només la poden sentir els admins; la resta
+   * hi tenen l'autoscroll.
    */
-  player?: { ok: boolean } | null
+  player?: PlayerAvailability | null
 }
 
 /**
@@ -45,9 +47,9 @@ interface Props {
  * clicable, tonalitat clicable que obre KeyPicker i CTA per crear cançoner) i
  * a sota el body de la cançó.
  *
- * Controls (transposició, mida i autoscroll) en barra flotant a baix de tot. Si la cançó té
- * una sincronització prou bona, el primer botó de la barra obre el reproductor «Toca-la»
- * (src/components/player/): columna a la dreta de la targeta i cos que segueix la cançó.
+ * Controls (play, transposició i mida) en barra flotant a baix de tot. El play obre el
+ * reproductor (src/components/player/), en columna al costat de la targeta: cançó, acompanyament
+ * i autoscroll o, si la cançó no té una sincronització prou bona, només l'autoscroll.
  */
 export function PublicSongView({ song, privateInfo, songbooks = [], player = null }: Props) {
   const t = getT()
@@ -104,27 +106,26 @@ export function PublicSongView({ song, privateInfo, songbooks = [], player = nul
       youtubeId: song.youtube_url ? youtubeVideoId(song.youtube_url) : null,
       capo: song.capo ?? 0,
       rhythm: song.rhythm ?? null,
+      durationS: player?.durationS ?? null,
     }),
-    [song.id, song.content, song.youtube_url, song.capo, song.rhythm],
+    [song.id, song.content, song.youtube_url, song.capo, song.rhythm, player?.durationS],
   )
 
   const page = (
     <PlayerLayout
-      enabled={playerAllowed}
       warn={playerWarn}
       fontSize={controls.fontSize}
       bar={
         <SongControlsBar
           controls={controls}
+          songKey={song.key}
           semitones={semitones}
           onSemitonesChange={setSemitones}
         >
-          {playerAllowed && <PlayerButton />}
+          <PlayerButton syncable={playerAllowed} />
         </SongControlsBar>
       }
-      body={(open) =>
-        open ? <SyncedSongBody content={song.content} semitones={semitones} flats={controls.flats} /> : undefined
-      }
+      syncedBody={<SyncedSongBody content={song.content} semitones={semitones} flats={controls.flats} chordsLeft={controls.chordsLeft} />}
     >
       {(syncedBody) => (
         <>
@@ -132,6 +133,7 @@ export function PublicSongView({ song, privateInfo, songbooks = [], player = nul
             song={song}
             semitones={semitones}
             flats={controls.flats}
+            chordsLeft={controls.chordsLeft}
             onSemitonesChange={setSemitones}
             extraLine={extraLine}
             report={privateInfo ? undefined : REPORT_FROM_SONG}
@@ -186,36 +188,33 @@ export function PublicSongView({ song, privateInfo, songbooks = [], player = nul
     </PlayerLayout>
   )
 
-  if (!playerAllowed) return page
   return (
-    <PlayerProvider song={playerSong} semitones={semitones} flats={controls.flats} onOpen={controls.stopAutoscroll}>
+    <PlayerProvider song={playerSong} semitones={semitones} flats={controls.flats} syncable={playerAllowed} reader={controls}>
       {page}
     </PlayerProvider>
   )
 }
 
 /**
- * Pàgina amb el reproductor opcional: amb el reproductor obert, la columna del reproductor
+ * Pàgina amb el reproductor: amb el reproductor obert, la columna del reproductor
  * (esquerra) i la targeta van en graella (escriptori) o la franja sobre la barra (pantalles
  * estretes), i el cos de la cançó passa a ser el sincronitzat.
  */
 function PlayerLayout({
-  enabled,
   warn,
   fontSize,
   bar,
-  body,
+  syncedBody,
   children,
 }: {
-  enabled: boolean
   warn: boolean
   fontSize: number
   bar: ReactNode
-  body: (open: boolean) => ReactNode
+  syncedBody: ReactNode
   children: (syncedBody: ReactNode) => ReactNode
 }) {
-  const open = usePlayerOptional((s) => s.open && s.timeline !== null) ?? false
-  const panelOpen = (usePlayerOptional((s) => s.open) ?? false) && enabled
+  const synced = usePlayer((s) => s.open && s.timeline !== null && !s.scroll)
+  const panelOpen = usePlayer((s) => s.open)
   return (
     <div
       className={`public-song-page${panelOpen ? " has-player" : ""}`}
@@ -223,7 +222,7 @@ function PlayerLayout({
     >
       <main className="public-song-main">
         {panelOpen && <PlayerPanel warn={warn} />}
-        <div className="public-song-col">{children(enabled ? body(open) : undefined)}</div>
+        <div className="public-song-col">{children(synced ? syncedBody : undefined)}</div>
       </main>
       {panelOpen && <PlayerStrip warn={warn} />}
       {bar}

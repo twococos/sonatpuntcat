@@ -34,6 +34,10 @@ export interface LineChord {
   offset: number
   chord: string
   removed?: boolean
+  /** Acord d'abans d'un canvi «tots els X»: un canvi concret encara s'hi pot aplicar a sobre. */
+  viaAll?: string
+  /** Canviat per una correcció concreta: «tots els X» no el toca. */
+  fixed?: boolean
 }
 
 export interface LineModel {
@@ -178,7 +182,7 @@ export function applyReportItems(
     const c = m?.chords[idx]
     if (!c) return "mismatch"
     if (c.removed) return "conflict"
-    if (normalizeChord(c.chord) !== normalizeChord(expected)) return "mismatch"
+    if (normalizeChord(c.viaAll ?? c.chord) !== normalizeChord(expected)) return "mismatch"
     return c
   }
 
@@ -196,11 +200,15 @@ export function applyReportItems(
           doc.blocks.forEach((blk, i) => {
             if (blk.kind !== "lyric") return
             for (const ch of state(i).model?.chords ?? []) {
-              if (!ch.removed && normalizeChord(ch.chord) === from) ch.chord = item.to
+              if (ch.removed || ch.fixed || normalizeChord(ch.viaAll ?? ch.chord) !== from) continue
+              ch.viaAll ??= ch.chord
+              ch.chord = item.to
             }
           })
         } else {
           c.chord = item.to
+          c.viaAll = undefined
+          c.fixed = true
         }
         result.applied.push(id)
         break
@@ -355,7 +363,7 @@ function sectionBody(blocks: Block[], header: number): Block[] {
 }
 
 /** Dues edicions de la mateixa línia es trepitgen (dues insercions al mateix punt, no). */
-function overlap(a: { start: number; end: number }, b: { start: number; end: number }): boolean {
+export function overlap(a: { start: number; end: number }, b: { start: number; end: number }): boolean {
   if (a.start === a.end && b.start === b.end) return false
   if (a.start === a.end) return b.start < a.start && a.start < b.end
   if (b.start === b.end) return a.start < b.start && b.start < a.end

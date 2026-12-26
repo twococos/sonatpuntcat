@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { PublicKeyMenu } from "@/components/songs/PublicKeyMenu"
 import {
@@ -10,11 +10,10 @@ import {
   respellContent,
   ALL_SHARPS,
   ALL_FLATS,
-  CHROMATIC,
 } from "@/lib/transpose"
 import type { Song } from "@/types/song"
 import { getT } from "@/lib/i18n"
-import { SEMITONES_MAX, SEMITONES_MIN } from "./useReaderControls"
+import { chordsLeftHtml } from "@/lib/songs/chordsLeft"
 import { ReportButton } from "@/components/reports/ReportButton"
 import { ReportPanel } from "@/components/reports/ReportPanel"
 import { ReportableSongBody } from "@/components/reports/ReportableSongBody"
@@ -40,6 +39,7 @@ export function PublicSongCard({
   song,
   semitones,
   flats,
+  chordsLeft = false,
   onSemitonesChange,
   headerActions,
   extraLine,
@@ -54,6 +54,8 @@ export function PublicSongCard({
   song: PublicSongData
   semitones: number
   flats: boolean
+  /** Acords a l'esquerra dels versos (en mode report sempre van a sobre). */
+  chordsLeft?: boolean
   onSemitonesChange: (s: number) => void
   /** Botons a la dreta de la tonalitat (CTA, edita…). */
   headerActions?: ReactNode
@@ -83,7 +85,10 @@ export function PublicSongCard({
   const notationMap = flats ? ALL_FLATS : ALL_SHARPS
   const displayKey = respellAccidentals(transposeKey(song.key, semitones), notationMap)
   const originalKey = respellAccidentals(song.key, notationMap)
-  const transposedContent = respellContent(transposeContent(displayContent ?? song.content, semitones), notationMap)
+  const bodyHtml = useMemo(() => {
+    const shown = respellContent(transposeContent(displayContent ?? song.content, semitones), notationMap)
+    return chordsLeft ? chordsLeftHtml(shown, (c) => c) : shown
+  }, [displayContent, song.content, semitones, notationMap, chordsLeft])
   const showOriginal = displayKey !== originalKey
 
   const reporter = useSongReport({
@@ -115,20 +120,9 @@ export function PublicSongCard({
     if (!keyBadgeRef.current) return
     const r = keyBadgeRef.current.getBoundingClientRect()
     setKeyPickerPos({ x: r.left, y: r.bottom + 6 })
-    setKeyPickerOpen(true)
+    setKeyPickerOpen((v) => !v)
   }
-
-  /** Tria d'una tonalitat al KeyPicker → semitons entre l'original i la triada. */
-  function handleKeyChange(newKey: string) {
-    const delta = semitonesBetweenKeys(song.key, newKey)
-    if (delta !== null) {
-      // Normalitza dins de [-11, +11] preferint el camí més curt.
-      let d = delta
-      if (d > SEMITONES_MAX) d -= 12
-      if (d < SEMITONES_MIN) d += 12
-      onSemitonesChange(d)
-    }
-  }
+  const closeKeyPicker = useCallback(() => setKeyPickerOpen(false), [])
 
   const artistHref = song.artist_slug ? `/songs/${song.artist_slug}` : null
   const subline = formatSubline(song.album, song.year, song.capo)
@@ -205,9 +199,9 @@ export function PublicSongCard({
         ) : (
           body ?? (
             <div
-              className="song-body"
+              className={`song-body${chordsLeft ? " is-chords-left" : ""}`}
               // eslint-disable-next-line react/no-danger
-              dangerouslySetInnerHTML={{ __html: transposedContent }}
+              dangerouslySetInnerHTML={{ __html: bodyHtml }}
             />
           )
         )}
@@ -220,6 +214,7 @@ export function PublicSongCard({
           report={reporter}
           anchorRef={cardRef}
           song={{
+            id: song.id,
             title: song.title,
             artist: song.artist,
             album: song.album ?? null,
@@ -236,11 +231,13 @@ export function PublicSongCard({
       <PublicKeyMenu
         open={keyPickerOpen}
         originalKey={song.key}
-        currentKey={displayKey}
+        semitones={semitones}
+        flats={flats}
         x={keyPickerPos.x}
         y={keyPickerPos.y}
-        onSelect={handleKeyChange}
-        onClose={() => setKeyPickerOpen(false)}
+        onSemitonesChange={onSemitonesChange}
+        anchorRef={keyBadgeRef}
+        onClose={closeKeyPicker}
       />
     </>
   )
@@ -260,32 +257,4 @@ function formatSubline(
   else if (year) parts.push(String(year))
   if (capo) parts.push(t.public.publicSong.celleta(capo))
   return parts.length ? parts.join(" · ") : null
-}
-
-/** Retorna els semitons (positius) per anar de `from` a `to` dins l'octava.
- *  Tracta menors i majors igual: només compara arrels. Retorna null si no
- *  reconeix alguna de les claus. */
-function semitonesBetweenKeys(from: string, to: string): number | null {
-  const fromIdx = rootIndex(from)
-  const toIdx = rootIndex(to)
-  if (fromIdx === null || toIdx === null) return null
-  return (toIdx - fromIdx + 12) % 12
-}
-
-function rootIndex(key: string): number | null {
-  const m = key.match(/^([A-G][b#]?)/)
-  if (!m) return null
-  const root = m[1] ?? ""
-  const flat: Record<string, string> = {
-    Db: "C#",
-    Eb: "D#",
-    Fb: "E",
-    Gb: "F#",
-    Ab: "G#",
-    Bb: "A#",
-    Cb: "B",
-  }
-  const norm = flat[root] ?? root
-  const idx = (CHROMATIC as readonly string[]).indexOf(norm)
-  return idx === -1 ? null : idx
 }

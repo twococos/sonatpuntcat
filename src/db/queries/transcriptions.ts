@@ -9,6 +9,7 @@ import type { proposalResultSchema } from "@/lib/schemas/transcriber"
 import { cleanupContent } from "@/lib/songs/cleanupContent"
 import { normalizeSectionTitles } from "@/lib/songs/normalizeSections"
 import { youtubeVideoId } from "@/lib/youtube"
+import type { PlayerAvailability } from "@/lib/player/options"
 import { compareVersions, generateWorkerToken, hashWorkerToken } from "@/lib/transcriber/auth.server"
 import { findExistingSongByArtistTitle, generateSlugsForNewSong } from "./songs"
 import { getAutoUpdate, getQueueOrder, type QueueOrder } from "./settings"
@@ -1321,6 +1322,8 @@ export interface SongAnalysisSummary {
   quality: SyncQuality | null
   /** Versió del transcriptor amb què es va fer (o actualitzar per últim cop). */
   appVersion: string | null
+  /** Durada de l'àudio analitzat (segons). */
+  durationS: number
 }
 
 function syncHashOf(content: string, capo: number | null): string {
@@ -1341,6 +1344,7 @@ export function getAnalysisSummaries(songIds: number[]): Map<number, SongAnalysi
       songId: schema.songAnalyses.songId,
       youtubeId: schema.songAnalyses.youtubeId,
       appVersion: schema.songAnalyses.appVersion,
+      durationS: schema.songAnalyses.durationS,
       syncQuality: schema.songAnalyses.syncQuality,
       syncHash: schema.songAnalyses.syncHash,
       youtubeUrl: schema.songs.youtubeUrl,
@@ -1356,7 +1360,7 @@ export function getAnalysisSummaries(songIds: number[]): Map<number, SongAnalysi
     const videoId = r.youtubeUrl ? youtubeVideoId(r.youtubeUrl) : null
     const current = !r.youtubeId || videoId === r.youtubeId
     if (!current) {
-      out.set(r.songId, { current: false, quality: null, appVersion: r.appVersion })
+      out.set(r.songId, { current: false, quality: null, appVersion: r.appVersion, durationS: r.durationS })
       continue
     }
     const hash = syncHashOf(r.content, r.capo)
@@ -1379,7 +1383,7 @@ export function getAnalysisSummaries(songIds: number[]): Map<number, SongAnalysi
         .where(eq(schema.songAnalyses.songId, r.songId))
         .run()
     }
-    out.set(r.songId, { current: true, quality, appVersion: r.appVersion })
+    out.set(r.songId, { current: true, quality, appVersion: r.appVersion, durationS: r.durationS })
   }
   return out
 }
@@ -1388,19 +1392,19 @@ export function getAnalysisSummaries(songIds: number[]): Map<number, SongAnalysi
  * Reproductor de la pàgina de la cançó: null si no té cap anàlisi vigent; si en té, si la
  * sincronització amb el content actual és prou bona (amb la cache de getAnalysisSummaries).
  */
-export function playerAvailability(songId: number): { ok: boolean } | null {
+export function playerAvailability(songId: number): PlayerAvailability | null {
   const summary = getAnalysisSummaries([songId]).get(songId)
   if (!summary?.current) return null
-  return { ok: summary.quality?.ok ?? false }
+  return { ok: summary.quality?.ok ?? false, durationS: summary.durationS }
 }
 
 /** `playerAvailability` de diverses cançons d'un cop (visor de cançoners). */
-export function playerAvailabilities(songIds: number[]): Record<number, { ok: boolean } | null> {
+export function playerAvailabilities(songIds: number[]): Record<number, PlayerAvailability | null> {
   const summaries = getAnalysisSummaries([...new Set(songIds)])
-  const out: Record<number, { ok: boolean } | null> = {}
+  const out: Record<number, PlayerAvailability | null> = {}
   for (const id of songIds) {
     const s = summaries.get(id)
-    out[id] = s?.current ? { ok: s.quality?.ok ?? false } : null
+    out[id] = s?.current ? { ok: s.quality?.ok ?? false, durationS: s.durationS } : null
   }
   return out
 }

@@ -1,6 +1,7 @@
 "use client"
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
-import { CHROMATIC } from "@/lib/transpose"
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
+import { createPortal } from "react-dom"
+import { ALL_FLATS, ALL_SHARPS, CHROMATIC, respellAccidentals, transposeKey } from "@/lib/transpose"
 import { getT } from "@/lib/i18n"
 
 interface Props {
@@ -9,12 +10,13 @@ interface Props {
   y: number
   /** Tonalitat original de la cançó (per saber si és major o menor i no canviar de mode). */
   originalKey: string
-  /** Tonalitat actualment mostrada (per marcar la cel·la com a "current"). */
-  currentKey: string
+  semitones: number
+  flats: boolean
   open: boolean
   onClose: () => void
-  /** Rep la nova tonalitat ja amb sufix `m` si correspon. */
-  onSelect: (key: string) => void
+  onSemitonesChange: (s: number) => void
+  /** Botó que l'obre: clicar-lo no compta com a clicar fora (el botó ja el tanca). */
+  anchorRef: RefObject<HTMLElement | null>
 }
 
 /**
@@ -22,16 +24,18 @@ interface Props {
  *
  * Només mostra les 12 tonalitats del MATEIX mode que l'original (majors o
  * menors). Transposar mai canvia el mode, per això és el comportament
- * correcte.
+ * correcte. L'obren la tonalitat de la capçalera i la transposició de la barra.
  */
 export function PublicKeyMenu({
   x,
   y,
   originalKey,
-  currentKey,
+  semitones,
+  flats,
   open,
   onClose,
-  onSelect,
+  onSemitonesChange,
+  anchorRef,
 }: Props) {
   const t = getT()
   const menuRef = useRef<HTMLDivElement>(null)
@@ -61,7 +65,8 @@ export function PublicKeyMenu({
       if (e.key === "Escape") onClose()
     }
     function onDocClick(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node
+      if (menuRef.current && !menuRef.current.contains(target) && !anchorRef.current?.contains(target)) {
         onClose()
       }
     }
@@ -71,16 +76,26 @@ export function PublicKeyMenu({
       document.removeEventListener("keydown", onKey)
       document.removeEventListener("mousedown", onDocClick)
     }
-  }, [open, onClose])
+  }, [open, onClose, anchorRef])
 
   if (!open) return null
 
-  const isMinor = originalKey.endsWith("m") && originalKey !== "F" && originalKey !== "C"
+  const isMinor = originalKey.endsWith("m")
   const keysForSong = (CHROMATIC as readonly string[]).map((note) =>
     isMinor ? note + "m" : note,
   )
+  const original = transposeKey(originalKey, 0)
+  const current = transposeKey(originalKey, semitones)
+  const notation = flats ? ALL_FLATS : ALL_SHARPS
 
-  return (
+  /** Semitons des de l'original pel camí més curt (de -5 a +6). */
+  function select(key: string) {
+    const up = (keysForSong.indexOf(key) - keysForSong.indexOf(original) + 12) % 12
+    onSemitonesChange(up > 6 ? up - 12 : up)
+  }
+
+  // Al body: la barra de controls té backdrop-filter i un `fixed` a dins s'hi posicionaria
+  return createPortal(
     <div
       id="key-menu"
       ref={menuRef}
@@ -99,17 +114,19 @@ export function PublicKeyMenu({
           <button
             key={k}
             type="button"
-            className={k === currentKey ? "current" : ""}
+            className={`${k === current ? "current" : ""}${k === original ? " original" : ""}`}
+            title={k === original ? t.public.publicSong.controls.original : undefined}
             onMouseDown={(e) => {
               e.preventDefault()
-              onSelect(k)
+              select(k)
               onClose()
             }}
           >
-            {k}
+            {respellAccidentals(k, notation)}
           </button>
         ))}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

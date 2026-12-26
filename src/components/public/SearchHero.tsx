@@ -163,6 +163,16 @@ export function SearchHero({
     return () => document.removeEventListener("mousedown", onDocClick)
   }, [open])
 
+  /** S'ha triat un resultat: la cerca es plega i queda neta (la nav no es desmunta en navegar). */
+  const closeSearch = useCallback(() => {
+    setOpen(false)
+    setQ("")
+    setResults(null)
+    setFocusedIdx(-1)
+    requestIdRef.current++
+    inputRef.current?.blur()
+  }, [])
+
   /* ── Teclat ──────────────────────────────────────────────── */
 
   const onKeyDown = useCallback(
@@ -183,12 +193,12 @@ export function SearchHero({
         e.preventDefault()
         const target = focusedIdx >= 0 ? items[focusedIdx] : items[0]
         if (target) {
-          setOpen(false)
+          closeSearch()
           router.push(target.href)
         }
       }
     },
-    [items, focusedIdx, router],
+    [items, focusedIdx, router, closeSearch],
   )
 
   function sectionLabel(kind: Item["kind"]): string {
@@ -265,10 +275,9 @@ export function SearchHero({
           className="search-hero-dropdown"
           role="listbox"
           onMouseDown={(e) => {
-            // Evita que clicar zones no interactives del dropdown (labels,
-            // separadors) tregui el focus de l'input — això faria desaparèixer
-            // el backdrop difuminat. Els <Link>/<a> reben el click igualment.
-            if ((e.target as HTMLElement).closest("a")) return
+            // Que l'input no perdi el focus en prémer: la cerca s'estrenyeria
+            // sota el ratolí i el clic no arribaria al resultat. Els <Link>
+            // reben el click igualment.
             e.preventDefault()
           }}
         >
@@ -297,7 +306,10 @@ export function SearchHero({
                       className={`search-hero-result ${item.kind === "artist" ? "search-hero-result--artist" : ""} ${isFocused ? "is-focused" : ""}`}
                       style={{ "--i": idx } as React.CSSProperties}
                       onMouseEnter={() => setFocusedIdx(idx)}
-                      onClick={() => setOpen(false)}
+                      onClick={(e) => {
+                        // Ctrl/Cmd/Maj: s'obre a part i la cerca continua oberta
+                        if (!e.ctrlKey && !e.metaKey && !e.shiftKey) closeSearch()
+                      }}
                       role="option"
                       aria-selected={isFocused}
                     >

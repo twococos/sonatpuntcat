@@ -6,6 +6,14 @@
 import type { MixLevels } from "./engine"
 
 export type PlayerMode = "video" | "solo"
+/** Pestanyes del reproductor: els dos modes amb so i l'autoscroll (sense). */
+export type PlayerTab = PlayerMode | "scroll"
+
+/** Anàlisi vigent d'una cançó: si la sincronització és prou bona i quant dura. */
+export interface PlayerAvailability {
+  ok: boolean
+  durationS: number
+}
 
 /** Mescla de l'acompanyament (només en mode sol: en mode vídeo sona només el vídeo). */
 export type Mix = MixLevels

@@ -18,6 +18,7 @@
 import { useEffect, useMemo, useRef } from "react"
 import { parse } from "@/lib/editor/model"
 import { ALL_FLATS, ALL_SHARPS, respellAccidentals, transposeChord } from "@/lib/transpose"
+import { chordsLeftHtml } from "@/lib/songs/chordsLeft"
 import { indexAt, occurrenceAt } from "@/lib/player/timeline"
 import { getT } from "@/lib/i18n"
 import { usePlayer, usePlayerActions, usePlayerFrame } from "./PlayerProvider"
@@ -127,8 +128,9 @@ function cursorAt(g: LineGeometry, now: number): Row {
   return { left: r.left + Math.min(u - g.cum[k], r.width), top: r.top, width: 2, height: r.height }
 }
 
-function buildHtml(content: string, semitones: number, flats: boolean): string {
+function buildHtml(content: string, semitones: number, flats: boolean, chordsLeft: boolean): string {
   const map = flats ? ALL_FLATS : ALL_SHARPS
+  if (chordsLeft) return chordsLeftHtml(content, (c) => respellAccidentals(transposeChord(c, semitones), map))
   return parse(content.replace(/\r/g, ""))
     .blocks.map((block, b) => {
       if (block.kind === "empty") return ""
@@ -152,13 +154,16 @@ export function SyncedSongBody({
   content,
   semitones,
   flats,
+  chordsLeft = false,
 }: {
   content: string
   semitones: number
   flats: boolean
+  /** Acords a l'esquerra dels versos, en lloc de sobre la lletra. */
+  chordsLeft?: boolean
 }) {
   const t = getT()
-  const html = useMemo(() => buildHtml(content, semitones, flats), [content, semitones, flats])
+  const html = useMemo(() => buildHtml(content, semitones, flats, chordsLeft), [content, semitones, flats, chordsLeft])
   const timeline = usePlayer((s) => s.timeline)
   const following = usePlayer((s) => s.following)
   const actions = usePlayerActions()
@@ -224,13 +229,14 @@ export function SyncedSongBody({
     const o = view.current.occ >= 0 ? timeline?.occurrences[view.current.occ] : null
     view.current.geo = o
       ? measureLine(
-          line,
+          // Amb els acords a l'esquerra, el cursor només recorre la lletra
+          line.querySelector<HTMLElement>(".cl-text") ?? line,
           base,
           o.start,
           o.end,
           (chordsOfOcc.get(view.current.occ) ?? []).map((c) => ({
             t: c.t,
-            el: line.querySelector(`ch[data-ci="${c.span}"]`),
+            el: line.querySelector(`i[data-at="${c.span}"]`) ?? line.querySelector(`ch[data-ci="${c.span}"]`),
           })),
         )
       : null
@@ -354,7 +360,7 @@ export function SyncedSongBody({
       <div ref={cursorRef} className="sync-cursor" aria-hidden="true" />
       <div
         ref={bodyRef}
-        className="song-body sync-body"
+        className={`song-body sync-body${chordsLeft ? " is-chords-left" : ""}`}
         // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={{ __html: html }}
       />

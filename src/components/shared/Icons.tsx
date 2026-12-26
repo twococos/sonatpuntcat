@@ -382,6 +382,26 @@ export const IconFlat = (p: IconProps) =>
     p,
   )
 
+/** Acords sobre la lletra: una C damunt d'una línia. */
+export const IconChordsAbove = (p: IconProps) =>
+  svg(
+    <>
+      <path d="M15.2 4.4a4.5 4.5 0 1 0 0 6.4" />
+      <line x1="3" y1="19" x2="21" y2="19" />
+    </>,
+    p,
+  )
+
+/** Acords a l'esquerra: una C al costat d'una línia. */
+export const IconChordsLeft = (p: IconProps) =>
+  svg(
+    <>
+      <path d="M9.2 8.8a4.5 4.5 0 1 0 0 6.4" />
+      <line x1="14" y1="12" x2="23" y2="12" />
+    </>,
+    p,
+  )
+
 export const IconPlay = (p: IconProps) =>
   svg(<polygon points="6 4 20 12 6 20 6 4" />, p)
 

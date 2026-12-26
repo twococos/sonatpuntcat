@@ -16,7 +16,9 @@ import { useToastStore } from "@/hooks/useToasts"
 import { getT } from "@/lib/i18n"
 import { createUnlockedAudioContext } from "@/lib/player/audioUnlock"
 import type { ControllerState, PlayerController } from "@/lib/player/controller"
-import { DEFAULT_MIX, restoreMix, type Mix, type PlayerMode } from "@/lib/player/options"
+import { DEFAULT_MIX, restoreMix, type Mix, type PlayerTab } from "@/lib/player/options"
+import { estimateSongMs, timelineScrollMs } from "@/lib/player/autoscroll"
+import type { ReaderControls } from "@/components/songs/useReaderControls"
 import { indexAt } from "@/lib/player/timeline"
 import { applyArrangement } from "@/lib/arrangement/apply"
 import type { QuickArrangement } from "@/lib/schemas/arrangement"
@@ -31,10 +33,22 @@ export interface PlayerSong {
   rhythm: string | null
   /** Arranjament ràpid del cançoner (§22): sona i es veu l'arranjament. */
   arrangement?: QuickArrangement | null
+  /** Durada de l'àudio analitzat, si n'hi ha (velocitat de l'autoscroll). */
+  durationS?: number | null
 }
+
+/** L'autoscroll del lector (useReaderControls), que es maneja des del reproductor. */
+type ReaderScroll = Pick<
+  ReaderControls,
+  "autoscroll" | "toggleAutoscroll" | "stopAutoscroll" | "scrollSpeed" | "setScrollSpeed" | "setSongMs"
+>
 
 export interface PlayerUiState extends ControllerState {
   open: boolean
+  /** Pestanya «Autoscroll»: no sona res i el play fa baixar la lletra. */
+  scroll: boolean
+  /** La cançó es pot sentir (té sincronització); si no, només hi ha l'autoscroll. */
+  syncable: boolean
   /** El cos de la cançó segueix la línia que sona (s'atura si l'usuari fa scroll). */
   following: boolean
   /** Miniatura del vídeo plegada (pantalles estretes). */
@@ -52,7 +66,7 @@ export interface PlayerActions {
   close: () => void
   toggle: () => void
   seek: (ms: number) => void
-  setMode: (m: PlayerMode) => void
+  setTab: (t: PlayerTab) => void
   setStyle: (s: string) => void
   setMix: (m: Partial<Mix>) => void
   setRate: (r: number) => void
@@ -73,6 +87,7 @@ interface PlayerContextValue {
   actions: PlayerActions
   subscribeFrame: (cb: (t: number) => void) => () => void
   song: PlayerSong
+  reader: ReaderScroll
   /** El que es veu: el content, o el content arranjat (noms de les seccions de la cronologia). */
   displayContent: string
   semitones: number
@@ -105,6 +120,8 @@ const loadController = () => import("@/lib/player/controller")
 function initialState(song: PlayerSong): PlayerUiState {
   return {
     open: false,
+    scroll: false,
+    syncable: false,
     status: "loading",
     error: null,
     mode: song.youtubeId ? "video" : "solo",
@@ -131,14 +148,16 @@ export function PlayerProvider({
   song,
   semitones,
   flats,
-  onOpen,
+  syncable,
+  reader,
   children,
 }: {
   song: PlayerSong
   semitones: number
   flats: boolean
-  /** En obrir el reproductor (p. ex. per aturar l'autoscroll). */
-  onOpen?: () => void
+  /** La cançó té sincronització i aquest usuari la pot fer servir (`usePlayerAllowed`). */
+  syncable: boolean
+  reader: ReaderScroll
   children: ReactNode
 }) {
   const storeRef = useRef<StoreApi<PlayerUiState> | null>(null)
@@ -148,8 +167,10 @@ export function PlayerProvider({
   const videoElRef = useRef<HTMLElement | null>(null)
   const frameSubs = useRef(new Set<(t: number) => void>())
   const semitonesRef = useRef(semitones)
-  const onOpenRef = useRef(onOpen)
-  onOpenRef.current = onOpen
+  const readerRef = useRef(reader)
+  readerRef.current = reader
+  const syncableRef = useRef(syncable)
+  syncableRef.current = syncable
 
   // La transposició de la vista arriba al controlador (en mode sol, canvia el to de la guitarra)
   useEffect(() => {
@@ -213,13 +234,17 @@ export function PlayerProvider({
         return
       }
       if (store.getState().open) return
-      onOpenRef.current?.()
+      if (!syncableRef.current) {
+        set({ open: true, scroll: true, syncable: false })
+        readerRef.current.toggleAutoscroll()
+        return
+      }
       // Dins el clic: el context d'àudio i el desbloqueig d'iOS
       const ctx = createUnlockedAudioContext()
       const savedMix = restoreMix(readStorage<Record<string, unknown>>(MIX_KEY))
       // ?estil=<id>: per provar un estil (l'enllaç de l'editor d'estils de l'admin)
       const userStyle = new URLSearchParams(window.location.search).get("estil")
-      set({ open: true, status: "loading", error: null, following: true })
+      set({ open: true, scroll: false, syncable: true, status: "loading", error: null, following: true })
       void loadController().then(async ({ PlayerController }) => {
         if (!store.getState().open) {
           void ctx.close()
@@ -240,6 +265,7 @@ export function PlayerProvider({
         )
         ctrl.restoreMix(savedMix)
         ctrl.setSemitones(semitonesRef.current)
+        ctrl.setSuspended(store.getState().scroll)
         ctrlRef.current = ctrl
         set({ mix: ctrl.getMix() })
         if (videoElRef.current) await ctrl.setVideoElement(videoElRef.current)
@@ -250,19 +276,41 @@ export function PlayerProvider({
     return {
       start,
       close: () => {
+        readerRef.current.stopAutoscroll()
         ctrlRef.current?.destroy()
         ctrlRef.current = null
         store.setState({ ...initialState(song), fixedStyle: store.getState().fixedStyle })
       },
       toggle: () => {
-        if (ctrlRef.current) ctrlRef.current.toggle()
+        if (store.getState().scroll) readerRef.current.toggleAutoscroll()
+        else if (ctrlRef.current) ctrlRef.current.toggle()
         else start()
       },
       seek: (ms) => {
         ctrlRef.current?.seek(ms)
         set({ following: true })
       },
-      setMode: (m) => ctrlRef.current?.setMode(m),
+      // Canviar de pestanya conserva si estava en marxa o en pausa
+      setTab: (tab) => {
+        const c = ctrlRef.current
+        const { scroll } = store.getState()
+        if (tab === "scroll") {
+          if (scroll) return
+          const wasPlaying = c?.isPlaying() ?? false
+          c?.setSuspended(true)
+          set({ scroll: true })
+          if (wasPlaying) readerRef.current.toggleAutoscroll()
+          return
+        }
+        const wasScrolling = scroll && readerRef.current.autoscroll
+        if (scroll) {
+          readerRef.current.stopAutoscroll()
+          c?.setSuspended(false)
+          set({ scroll: false, following: true })
+        }
+        c?.setMode(tab)
+        if (wasScrolling) c?.play()
+      },
       setStyle: (s) => ctrlRef.current?.setStyle(s),
       setMix: (m) => {
         const c = ctrlRef.current
@@ -296,7 +344,7 @@ export function PlayerProvider({
       stepSection: (dir) => {
         const c = ctrlRef.current
         const tl = store.getState().timeline
-        if (!c || !tl || tl.sections.length === 0) return
+        if (!c || !tl || tl.sections.length === 0 || store.getState().scroll) return
         const now = c.now()
         const i = indexAt(tl.sections.map((s) => ({ t: s.start })), now + 300)
         // Enrere: si fa poc que ha començat la secció, a l'anterior; si no, al seu inici
@@ -308,7 +356,7 @@ export function PlayerProvider({
       },
       now: () => ctrlRef.current?.now() ?? 0,
       prefetch: () => {
-        void loadController()
+        if (syncableRef.current) void loadController()
       },
     }
   }, [store, song])
@@ -343,9 +391,18 @@ export function PlayerProvider({
   }, [open, actions])
 
   const displayContent = useMemo(() => applyArrangement(song.content, song.arrangement), [song.content, song.arrangement])
+
+  // Velocitat «Normal» de l'autoscroll: el temps real de la lletra, o el millor que se'n sap
+  const timeline = useStore(store, (s) => s.timeline)
+  const { setSongMs } = reader
+  useEffect(() => {
+    const known = timeline ? timelineScrollMs(timeline) : null
+    setSongMs(known ?? (song.durationS ? song.durationS * 1000 : estimateSongMs(displayContent)))
+  }, [timeline, song.durationS, displayContent, setSongMs])
+
   const value = useMemo<PlayerContextValue>(
-    () => ({ store, actions, subscribeFrame, song, displayContent, semitones, flats }),
-    [store, actions, subscribeFrame, song, displayContent, semitones, flats],
+    () => ({ store, actions, subscribeFrame, song, reader, displayContent, semitones, flats }),
+    [store, actions, subscribeFrame, song, reader, displayContent, semitones, flats],
   )
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>
@@ -362,16 +419,16 @@ export function usePlayer<T>(selector: (s: PlayerUiState) => T): T {
   return useStore(usePlayerContext().store, selector)
 }
 
-/** Igual que usePlayer, però retorna undefined fora d'un PlayerProvider (cançons sense reproductor). */
-export function usePlayerOptional<T>(selector: (s: PlayerUiState) => T): T | undefined {
-  const ctx = useContext(PlayerContext)
-  const store = ctx?.store ?? FALLBACK_STORE
-  const v = useStore(store, selector)
-  return ctx ? v : undefined
+/** Autoscroll del lector (velocitat i si està en marxa). */
+export function usePlayerScroll(): ReaderScroll {
+  return usePlayerContext().reader
 }
-const FALLBACK_STORE = createStore<PlayerUiState>(() =>
-  initialState({ id: 0, content: "", youtubeId: null, capo: 0, rhythm: null }),
-)
+
+/** S'està reproduint: sona o, a la pestanya «Autoscroll», baixa la lletra. */
+export function useIsPlaying(): boolean {
+  const { store, reader } = usePlayerContext()
+  return useStore(store, (s) => (s.scroll ? reader.autoscroll : s.playing))
+}
 
 export function usePlayerActions(): PlayerActions {
   return usePlayerContext().actions

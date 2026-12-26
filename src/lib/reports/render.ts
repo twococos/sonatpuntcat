@@ -20,7 +20,7 @@
 import { parse } from "@/lib/editor/model"
 import { respellAccidentals, transposeChord, type AccidentalMap } from "@/lib/transpose"
 import type { ReportItem } from "@/lib/schemas/report"
-import { blockLine, resolveBlock, splitChords, toLineModel } from "./apply"
+import { blockLine, normalizeChord, resolveBlock, splitChords, toLineModel } from "./apply"
 
 export function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
@@ -30,6 +30,8 @@ interface ChordMark {
   /** Acord nou (canvi) o null (sobra / s'ha mogut). */
   to: string | null
   ri: number
+  /** Ve d'un «tots els X»: qualsevol correcció concreta del mateix acord mana. */
+  all?: boolean
 }
 
 interface LineDeco {
@@ -98,7 +100,20 @@ export function buildReportableHtml(content: string, items: ReportItem[], opts: 
     const d = deco(b)
     switch (item.kind) {
       case "chord_replace":
-        d.chordMarks.set(item.chord_idx, { to: item.to, ri })
+        if (item.scope === "all") {
+          const from = normalizeChord(item.from)
+          doc.blocks.forEach((blk, i) => {
+            if (blk.kind !== "lyric") return
+            toLineModel(blk.spans).chords.forEach((c, ci) => {
+              if (normalizeChord(c.chord) !== from) return
+              const marks = deco(i).chordMarks
+              const prev = marks.get(ci)
+              if (!prev || prev.all) marks.set(ci, { to: item.to, ri, all: true })
+            })
+          })
+        } else {
+          d.chordMarks.set(item.chord_idx, { to: item.to, ri })
+        }
         break
       case "chord_remove":
         d.chordMarks.set(item.chord_idx, { to: null, ri })

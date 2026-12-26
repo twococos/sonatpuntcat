@@ -119,7 +119,7 @@ export type ReportItem = z.infer<typeof reportItemSchema>
 export type ReportItemKind = ReportItem["kind"]
 
 export const reportInputSchema = z.object({
-  items: z.array(reportItemSchema).min(1).max(20),
+  items: z.array(reportItemSchema).min(1).max(100),
   comment: z.string().trim().max(MAX_TEXT).default(""),
   content_hash: z.string().max(32),
   semitones: z.number().int().min(-11).max(11).default(0),

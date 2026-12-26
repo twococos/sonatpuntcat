@@ -15,6 +15,7 @@ import { DRUM_SOUNDS, soundForLane } from "../drumCatalog.js"
 import { parseChord, voicingFor, topStrings, keysVoicing, TUNING } from "../voicings.js"
 import { buildGrid, buildTimeline, barStartAt, indexAt, occurrenceAt } from "../timeline.js"
 import { arrange } from "../arrange.js"
+import { estimateSongMs, scrollPxPerMs, timelineScrollMs } from "../autoscroll.js"
 import { syncAnalysis } from "../../transcriber/sync.js"
 import type { AnalysisCompact } from "../../schemas/transcriber.js"
 
@@ -557,6 +558,17 @@ test("Arranjament: notes apagades marcades", () => {
   }
   const d = only("D")
   assert(d.length > 0 && d.every((e) => !e.short), "D: notes llargues")
+})
+
+test("autoscroll: «Normal» recorre el cos en el temps de la cançó", () => {
+  const occ = (start: number, end: number) => ({ start, end }) as never
+  assert(timelineScrollMs({ occurrences: [occ(10_000, 14_000), occ(100_000, 110_000)] }) === 100_000, "de la primera a l'última línia")
+  assert(timelineScrollMs({ occurrences: [] }) === null, "sense línies")
+  assert(scrollPxPerMs(1000, 100_000, "normal") === 0.01, "normal")
+  assert(scrollPxPerMs(1000, 100_000, "verySlow") === 0.005, "molt lent")
+  assert(scrollPxPerMs(1000, 0, "normal") === 0, "temps desconegut")
+  assert(estimateSongMs(Array(40).fill("<ch>C</ch>La la").join("\n")) === 228_000, "estimació per línies")
+  assert(estimateSongMs("La") === 120_000, "mínim")
 })
 
 // ── Resultat final ─────────────────────────────────────────────────────────────

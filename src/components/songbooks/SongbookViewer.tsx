@@ -33,6 +33,7 @@ import type { ReportContext } from "@/components/reports/useSongReport"
 import type { QuickArrangement } from "@/lib/schemas/arrangement"
 import { applyArrangement } from "@/lib/arrangement/apply"
 import { youtubeVideoId } from "@/lib/youtube"
+import type { PlayerAvailability } from "@/lib/player/options"
 import { PlayerProvider, usePlayer, type PlayerSong } from "@/components/player/PlayerProvider"
 import { PlayerButton, PlayerPanel, PlayerStrip, usePlayerAllowed } from "@/components/player/PlayerPanel"
 import { SyncedSongBody } from "@/components/player/SyncedSongBody"
@@ -68,13 +69,13 @@ interface Props {
   ownerPreview?: boolean
   backLink?: { href: string; label: string }
   /** Reproductor «Toca-la» per cançó pública: qualitat de la sincronització (null = sense anàlisi). */
-  players?: Record<number, { ok: boolean } | null>
+  players?: Record<number, PlayerAvailability | null>
 }
 
 /**
  * Visor de cançoners de l'àrea pública: índex a l'esquerra, una cançó cada
  * vegada amb els controls de la pàgina de cançó (to per cançó, notació,
- * mida, autoscroll) i PDF al navegador. El fan servir /songbooks/[id]/[slug],
+ * mida, reproductor i autoscroll) i PDF al navegador. El fan servir /songbooks/[id]/[slug],
  * /c/[token] i la previsualització de la biblioteca.
  */
 export function SongbookViewer({ songbook, pdfContext, initialIndex, ownerPreview = false, backLink, players = {} }: Props) {
@@ -263,8 +264,10 @@ export function SongbookViewer({ songbook, pdfContext, initialIndex, ownerPrevie
             capo: song.capo ?? 0,
             rhythm: song.rhythm ?? null,
             arrangement: song.arrangement ?? null,
+            durationS: players[song.id]?.durationS ?? null,
           }
         : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `players` ve del servidor i no canvia
     [song],
   )
 
@@ -417,6 +420,7 @@ export function SongbookViewer({ songbook, pdfContext, initialIndex, ownerPrevie
         song={song}
         semitones={semitones[index] ?? 0}
         flats={controls.flats}
+        chordsLeft={controls.chordsLeft}
         onSemitonesChange={setSongSemitones}
         titleLevel={2}
         titleHref={songHref(song)}
@@ -463,8 +467,8 @@ export function SongbookViewer({ songbook, pdfContext, initialIndex, ownerPrevie
   )
 
   const bar = (
-    <SongControlsBar controls={controls} semitones={semitones[index] ?? 0} onSemitonesChange={setSongSemitones}>
-      {playerAllowed && <PlayerButton />}
+    <SongControlsBar controls={controls} songKey={song.key} semitones={semitones[index] ?? 0} onSemitonesChange={setSongSemitones}>
+      <PlayerButton syncable={playerAllowed} />
       <div className="public-song-bar-group" aria-label={tv.navegacio}>
         <button
           type="button"
@@ -494,16 +498,22 @@ export function SongbookViewer({ songbook, pdfContext, initialIndex, ownerPrevie
   )
 
   return (
-    <PlayerProvider song={playerSong} semitones={semitones[index] ?? 0} flats={controls.flats} onOpen={stopAutoscroll}>
+    <PlayerProvider song={playerSong} semitones={semitones[index] ?? 0} flats={controls.flats} syncable={playerAllowed} reader={controls}>
       <ViewerFrame
         style={rootStyle}
         mainRef={mainRef}
-        playerAllowed={playerAllowed}
         playerWarn={playerWarn}
         header={header}
         renderIndex={renderIndex}
         renderMain={renderMain}
-        syncedBody={<SyncedSongBody content={displayContent} semitones={semitones[index] ?? 0} flats={controls.flats} />}
+        syncedBody={
+          <SyncedSongBody
+            content={displayContent}
+            semitones={semitones[index] ?? 0}
+            flats={controls.flats}
+            chordsLeft={controls.chordsLeft}
+          />
+        }
         bar={bar}
         dialogs={dialogs}
       />
@@ -527,7 +537,6 @@ const SIDE_LAYOUT_MIN_WIDTH = 901
 function ViewerFrame({
   style,
   mainRef,
-  playerAllowed,
   playerWarn,
   header,
   renderIndex,
@@ -538,7 +547,6 @@ function ViewerFrame({
 }: {
   style: CSSProperties
   mainRef: React.RefObject<HTMLElement | null>
-  playerAllowed: boolean
   playerWarn: boolean
   header: ReactNode
   renderIndex: (foldable: boolean, folded: boolean, onFold: () => void) => ReactNode
@@ -547,8 +555,8 @@ function ViewerFrame({
   bar: ReactNode
   dialogs: ReactNode
 }) {
-  const panelOpen = usePlayer((s) => s.open) && playerAllowed
-  const ready = usePlayer((s) => s.open && s.timeline !== null) && playerAllowed
+  const panelOpen = usePlayer((s) => s.open)
+  const ready = usePlayer((s) => s.open && s.timeline !== null && !s.scroll)
   const [indexExpanded, setIndexExpanded] = useState(true)
   const [playerExpanded, setPlayerExpanded] = useState(true)
   const rootRef = useRef<HTMLDivElement>(null)
