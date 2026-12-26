@@ -467,7 +467,7 @@ export function SongbookViewer({ songbook, pdfContext, initialIndex, ownerPrevie
   )
 
   const bar = (
-    <SongControlsBar controls={controls} songKey={song.key} semitones={semitones[index] ?? 0} onSemitonesChange={setSongSemitones}>
+    <SongControlsBar controls={controls} songKey={song.key} semitones={semitones[index] ?? 0} onSemitonesChange={setSongSemitones} top={<PlayerStrip warn={playerWarn} />}>
       <PlayerButton syncable={playerAllowed} />
       <div className="public-song-bar-group" aria-label={tv.navegacio}>
         <button
@@ -528,7 +528,7 @@ const SIDE_LAYOUT_MIN_WIDTH = 901
 
 /**
  * Marc del visor dins el PlayerProvider: columna esquerra (índex + reproductor, tots dos
- * plegables), la cançó, la franja del reproductor (pantalles estretes) i la barra de controls,
+ * plegables), la cançó i la barra de controls (amb la fila del reproductor en pantalles estretes),
  * centrada amb la cançó (no amb la finestra).
  *
  * Plegar una de les dues peces de la columna desplega l'altra. Desplegar-ne una plega l'altra
@@ -600,7 +600,6 @@ function ViewerFrame({
           {renderMain(ready ? syncedBody : undefined)}
         </main>
       </div>
-      {panelOpen && <PlayerStrip warn={playerWarn} />}
       {bar}
       {dialogs}
     </div>

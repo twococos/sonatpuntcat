@@ -5548,17 +5548,29 @@ div[data-block="section"]:hover .wsec {
 
 .public-song-floating-bar-inner {
   pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.45rem 0.7rem;
-  background: rgba(255, 255, 255, 0.92);
+  position: relative;
+  background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: 1.6rem;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
   max-width: calc(100% - 2rem);
+}
+.public-song-bar-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.7rem;
+}
+/* Notació, acords i mida: a la barra o, al mòbil, al menú del botó «Aa» */
+.public-song-text-menu {
+  display: contents;
+}
+.public-song-btn.public-song-text-btn,
+.public-song-text-label {
+  display: none;
 }
 
 .public-song-bar-group {
@@ -5771,8 +5783,58 @@ div[data-block="section"]:hover .wsec {
     right: 0.5rem;
   }
   .public-song-floating-bar-inner {
+    max-width: 100%;
+  }
+  .public-song-bar-row {
     gap: 0.35rem;
     padding: 0.35rem 0.45rem;
+  }
+  .public-song-btn.public-song-text-btn {
+    display: inline-flex;
+    letter-spacing: -0.02em;
+  }
+  .public-song-btn.public-song-text-btn.is-active {
+    background: rgba(0, 0, 0, 0.08);
+  }
+  .public-song-text-menu {
+    display: none;
+  }
+  .public-song-text-menu.is-open {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 0.5rem);
+    z-index: 2;
+    padding: 0.6rem 0.7rem;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2);
+  }
+  .public-song-text-menu .public-song-bar-group {
+    background: none;
+    padding: 0;
+  }
+  .public-song-text-menu .public-song-btn {
+    min-width: 2.5rem;
+    height: 2.3rem;
+    background: rgba(0, 0, 0, 0.04);
+  }
+  .public-song-text-menu .public-song-btn-font-sm {
+    font-size: 0.8rem;
+  }
+  .public-song-text-menu .public-song-btn-font-lg {
+    font-size: 1.15rem;
+  }
+  .public-song-text-label {
+    display: block;
+    flex: 1;
+    padding-right: 1.2rem;
+    font-size: 0.85rem;
+    color: var(--muted);
+    white-space: nowrap;
   }
   .public-song-bar-group {
     padding: 0.1rem 0.2rem;
@@ -5789,8 +5851,7 @@ div[data-block="section"]:hover .wsec {
     font-size: 0.92rem;
   }
   /* Al visor de cançoners hi ha també anterior/següent: que hi càpiga tot */
-  .songbook-viewer .public-song-floating-bar-inner {
-    max-width: 100%;
+  .songbook-viewer .public-song-bar-row {
     gap: 0.2rem;
     padding: 0.35rem;
   }
@@ -9539,22 +9600,11 @@ body.report-active .public-song-floating-bar {
 
 /* ── Franja i full d'ajustos (pantalles estretes) ────────── */
 .player-strip {
-  position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: 4.4rem;
-  z-index: 89;
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  width: min(720px, calc(100% - 1rem));
-  padding: 0.35rem 0.4rem 0.35rem 0.8rem;
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
+  padding: 0.4rem 0.5rem 0.4rem 0.9rem;
+  border-bottom: 1px solid var(--border);
 }
 .player-now.is-compact {
   --lane-bg: #fbfbfb;
@@ -9592,12 +9642,12 @@ body.report-active .public-song-floating-bar {
   padding: 0.25rem 0.6rem;
 }
 .player-sheet {
-  position: fixed;
+  position: absolute;
   left: 50%;
   transform: translateX(-50%);
-  bottom: 8.2rem;
-  z-index: 96;
-  width: min(420px, calc(100% - 1rem));
+  bottom: calc(100% + 0.5rem);
+  z-index: 3;
+  width: min(420px, 100%);
   max-height: min(70vh, 34rem);
   overflow-y: auto;
   background: #fff;
@@ -9646,6 +9696,12 @@ body.report-active .public-song-floating-bar {
 
 /* ── Pantalles estretes: del panell només queda el vídeo, flotant ─ */
 @media (max-width: 1179px) {
+  /* Reproductor i controls, un sol requadre de dues files */
+  .has-player .public-song-floating-bar-inner {
+    width: min(720px, 100%);
+    max-width: 100%;
+    border-radius: 18px;
+  }
   .public-song-page.has-player {
     padding-bottom: 11rem;
   }
@@ -9697,15 +9753,14 @@ body.report-active .public-song-floating-bar {
 
 @media (max-width: 640px) {
   .player-strip {
-    bottom: 3.7rem;
     gap: 0.35rem;
-    padding-left: 0.6rem;
+    padding-left: 0.7rem;
   }
   .player-video-box:not(.is-hidden) {
-    bottom: 7.6rem;
+    bottom: 7.2rem;
   }
-  .player-sheet {
-    bottom: 7.4rem;
+  .has-player .public-song-bar-row {
+    justify-content: space-between;
   }
   .player-strip .player-sections {
     display: none;
@@ -10252,12 +10307,6 @@ body.qa-dialog-open {
   color: #2a6db0;
   font-size: 0.72rem;
   font-weight: 700;
-}
-
-/* La franja del reproductor (pantalles estretes) també es centra amb la cançó */
-.songbook-viewer .player-strip {
-  left: calc(50% + var(--sbv-bar-left, 0px) / 2 - var(--sbv-bar-right, 0px) / 2);
-  width: min(720px, calc(100% - var(--sbv-bar-left, 0px) - var(--sbv-bar-right, 0px) - 1rem));
 }
 
 /* Reproductor plegat: acord, el que ve, secció i play/pausa */

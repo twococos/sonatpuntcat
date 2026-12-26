@@ -4,8 +4,8 @@
  *  - `PlayerPanel`: escriptori ample, columna esquerra enganxosa al costat de la targeta (vídeo,
  *    acord que sona amb la tira de compassos, seccions i ajustos).
  *  - Pantalles estretes: el panell deixa només el vídeo, com a miniatura flotant que es pot
- *    plegar (l'iframe no es desmunta mai: plegar-lo no l'atura), i `PlayerStrip` és una franja
- *    sobre la barra de controls amb l'acord, les seccions i un full d'ajustos.
+ *    plegar (l'iframe no es desmunta mai: plegar-lo no l'atura), i `PlayerStrip` és la fila de
+ *    dalt de la barra de controls, amb l'acord, les seccions i un full d'ajustos.
  *  - `PlayerButton`: primer botó de la barra de controls. Obre el reproductor i després fa de
  *    play/pausa. En una cançó sense sincronització només hi ha l'autoscroll.
  */
@@ -185,7 +185,9 @@ export function PlayerStrip({ warn }: { warn: boolean }) {
   const settingsOpen = usePlayer((s) => s.settingsOpen)
   const scroll = usePlayer((s) => s.scroll)
   const syncable = usePlayer((s) => s.syncable)
+  const open = usePlayer((s) => s.open)
   const actions = usePlayerActions()
+  if (!open) return null
   return (
     <>
       <div className="player-strip" role="region" aria-label={tp.titol}>

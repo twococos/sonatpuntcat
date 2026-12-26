@@ -121,6 +121,7 @@ export function PublicSongView({ song, privateInfo, songbooks = [], player = nul
           songKey={song.key}
           semitones={semitones}
           onSemitonesChange={setSemitones}
+          top={<PlayerStrip warn={playerWarn} />}
         >
           <PlayerButton syncable={playerAllowed} />
         </SongControlsBar>
@@ -197,8 +198,8 @@ export function PublicSongView({ song, privateInfo, songbooks = [], player = nul
 
 /**
  * Pàgina amb el reproductor: amb el reproductor obert, la columna del reproductor
- * (esquerra) i la targeta van en graella (escriptori) o la franja sobre la barra (pantalles
- * estretes), i el cos de la cançó passa a ser el sincronitzat.
+ * (esquerra) i la targeta van en graella (escriptori) o la fila de dalt de la barra (pantalles
+ * estretes, `PlayerStrip`), i el cos de la cançó passa a ser el sincronitzat.
  */
 function PlayerLayout({
   warn,
@@ -224,7 +225,6 @@ function PlayerLayout({
         {panelOpen && <PlayerPanel warn={warn} />}
         <div className="public-song-col">{children(synced ? syncedBody : undefined)}</div>
       </main>
-      {panelOpen && <PlayerStrip warn={warn} />}
       {bar}
     </div>
   )

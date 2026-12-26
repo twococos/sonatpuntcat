@@ -88,6 +88,8 @@ export const public_ = {
       reduirMida: "Reduir mida",
       augmentarMida: "Augmentar mida",
       notacio: "Notació",
+      notacioIAcords: "Notació i acords",
+      text: "Notació, acords i mida de la lletra",
       mostrarBemolls: "Mostrar bemolls",
       mostrarSostinguts: "Mostrar sostinguts",
       acordsASobre: "Posar els acords sobre la lletra",
