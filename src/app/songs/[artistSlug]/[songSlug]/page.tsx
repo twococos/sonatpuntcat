@@ -6,6 +6,7 @@ import { playerAvailability } from "@/db/queries/transcriptions"
 import { PublicNav } from "@/components/public/PublicNav"
 import { PublicSongView } from "@/components/songs/PublicSongView"
 import { getT } from "@/lib/i18n"
+import { preferencesFromCookie } from "@/lib/preferences/server"
 
 interface Props {
   params: Promise<{ artistSlug: string; songSlug: string }>
@@ -48,7 +49,7 @@ export default async function PublicSongPage({ params }: Props) {
   return (
     <>
       <PublicNav />
-      <PublicSongView song={song} songbooks={songbooks} player={player} />
+      <PublicSongView song={song} songbooks={songbooks} player={player} preferences={await preferencesFromCookie()} />
     </>
   )
 }

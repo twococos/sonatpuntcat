@@ -7,6 +7,7 @@ import { SongbookViewer } from "@/components/songbooks/SongbookViewer"
 import { initialIndexFrom, toViewerData } from "@/components/songbooks/toViewerData"
 import { playerAvailabilities } from "@/db/queries/transcriptions"
 import { getT } from "@/lib/i18n"
+import { preferencesFromCookie } from "@/lib/preferences/server"
 
 interface Props {
   params: Promise<{ id: string }>
@@ -46,6 +47,7 @@ export default async function PrivatePreviewPage({ params, searchParams }: Props
         players={playerAvailabilities(canconer.songs.filter((s) => s.state === 0).map((s) => s.id))}
         pdfContext={{ songbook_id: canconer.id }}
         initialIndex={initialIndexFrom(song)}
+        preferences={await preferencesFromCookie()}
         ownerPreview={canconer.user_id === user.id}
         backLink={backLink}
       />

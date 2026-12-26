@@ -127,6 +127,13 @@
       "when": 1795878303496,
       "tag": "0017_instrument_presets",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1798324649596,
+      "tag": "0018_user_preferences",
+      "breakpoints": true
     }
   ]
 }

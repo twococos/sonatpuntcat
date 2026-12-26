@@ -5518,7 +5518,7 @@ div[data-block="section"]:hover .wsec {
 }
 .is-chords-left .cl-row {
   display: grid;
-  grid-template-columns: var(--cl-w) minmax(0, 1fr);
+  grid-template-columns: calc(var(--cl-w) + 0.5ch) minmax(0, 1fr);
   column-gap: 1.5ch;
 }
 .is-chords-left .cl-chords {
@@ -7433,6 +7433,63 @@ body:has(.account-page) > header {
 
 .account-stat-value {
   font-weight: 600;
+}
+
+.account-prefs-hint {
+  margin: -0.6rem 0 1.1rem;
+}
+.account-prefs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 1.5rem;
+}
+.account-prefs-label {
+  font-size: 0.85rem;
+  color: var(--muted);
+  font-weight: 500;
+}
+.account-prefs input[type="range"] {
+  accent-color: var(--accent);
+}
+.account-prefs-choice {
+  display: flex;
+  gap: 0.2rem;
+  padding: 0.2rem;
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 999px;
+}
+.account-prefs-choice button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border: none;
+  border-radius: 999px;
+  padding: 0.4rem 0.6rem;
+  font: inherit;
+  font-size: 0.88rem;
+  background: none;
+  cursor: pointer;
+}
+.account-prefs-choice button[aria-checked="true"] {
+  background: #fff;
+  font-weight: 600;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}
+.account-prefs-sample {
+  align-self: start;
+  min-height: 11rem;
+  padding: 1.2rem;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+@media (max-width: 700px) {
+  .account-prefs {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .account-danger {

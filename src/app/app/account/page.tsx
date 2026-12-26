@@ -6,6 +6,7 @@ import { AppHeader } from "@/components/songbook/AppHeader"
 import { UserWidget } from "@/components/UserWidget"
 import { ToastHost } from "@/components/Toast"
 import { ProfileCard } from "@/components/account/ProfileCard"
+import { PreferencesCard } from "@/components/account/PreferencesCard"
 import { StatsCard } from "@/components/account/StatsCard"
 import { DangerZoneCard } from "@/components/account/DangerZoneCard"
 import { getT } from "@/lib/i18n"
@@ -89,6 +90,7 @@ export default function AccountPage() {
             <StatsCard data={data} />
           </div>
           <div className="account-grid" style={{ marginTop: "1.5rem" }}>
+            <PreferencesCard />
             <DangerZoneCard />
           </div>
         </div>

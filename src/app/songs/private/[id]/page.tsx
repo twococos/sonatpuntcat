@@ -7,6 +7,7 @@ import { canEditSong, canViewSong } from "@/lib/access/songs"
 import { PublicNav } from "@/components/public/PublicNav"
 import { PublicSongView } from "@/components/songs/PublicSongView"
 import { getT } from "@/lib/i18n"
+import { preferencesFromCookie } from "@/lib/preferences/server"
 
 interface Props {
   params: Promise<{ id: string }>
@@ -67,6 +68,7 @@ export default async function PrivateSongPage({ params }: Props) {
       <PublicSongView
         song={song}
         player={playerAvailability(song.id)}
+        preferences={await preferencesFromCookie()}
         privateInfo={
           song.kind === "public"
             ? undefined

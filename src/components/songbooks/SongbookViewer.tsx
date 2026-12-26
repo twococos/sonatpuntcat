@@ -33,6 +33,7 @@ import type { ReportContext } from "@/components/reports/useSongReport"
 import type { QuickArrangement } from "@/lib/schemas/arrangement"
 import { applyArrangement } from "@/lib/arrangement/apply"
 import { youtubeVideoId } from "@/lib/youtube"
+import type { PreferencesPatch } from "@/lib/schemas/preferences"
 import type { PlayerAvailability } from "@/lib/player/options"
 import { PlayerProvider, usePlayer, type PlayerSong } from "@/components/player/PlayerProvider"
 import { PlayerButton, PlayerPanel, PlayerStrip, usePlayerAllowed } from "@/components/player/PlayerPanel"
@@ -70,6 +71,8 @@ interface Props {
   backLink?: { href: string; label: string }
   /** Reproductor «Toca-la» per cançó pública: qualitat de la sincronització (null = sense anàlisi). */
   players?: Record<number, PlayerAvailability | null>
+  /** Preferències de lectura de la cookie (preferencesFromCookie), per al primer pintat. */
+  preferences?: PreferencesPatch
 }
 
 /**
@@ -78,11 +81,11 @@ interface Props {
  * mida, reproductor i autoscroll) i PDF al navegador. El fan servir /songbooks/[id]/[slug],
  * /c/[token] i la previsualització de la biblioteca.
  */
-export function SongbookViewer({ songbook, pdfContext, initialIndex, ownerPreview = false, backLink, players = {} }: Props) {
+export function SongbookViewer({ songbook, pdfContext, initialIndex, ownerPreview = false, backLink, players = {}, preferences }: Props) {
   const t = getT()
   const tv = t.public.songbookViewer
   const router = useRouter()
-  const controls = useReaderControls()
+  const controls = useReaderControls(preferences)
   const { stopAutoscroll } = controls
   const pdfProgress = usePdfProgress()
   const songs = songbook.songs

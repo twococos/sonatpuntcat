@@ -16,7 +16,9 @@ import { useToastStore } from "@/hooks/useToasts"
 import { getT } from "@/lib/i18n"
 import { createUnlockedAudioContext } from "@/lib/player/audioUnlock"
 import type { ControllerState, PlayerController } from "@/lib/player/controller"
-import { DEFAULT_MIX, restoreMix, type Mix, type PlayerTab } from "@/lib/player/options"
+import { DEFAULT_MIX, type Mix, type PlayerTab } from "@/lib/player/options"
+import { getPreferences, setPreferences } from "@/lib/preferences/client"
+import { useWakeLock } from "@/hooks/useWakeLock"
 import { estimateSongMs, timelineScrollMs } from "@/lib/player/autoscroll"
 import type { ReaderControls } from "@/components/songs/useReaderControls"
 import { indexAt } from "@/lib/player/timeline"
@@ -95,25 +97,6 @@ interface PlayerContextValue {
 }
 
 const PlayerContext = createContext<PlayerContextValue | null>(null)
-
-const MIX_KEY = "player.mix"
-
-function readStorage<T>(key: string): T | null {
-  try {
-    const raw = localStorage.getItem(key)
-    return raw ? (JSON.parse(raw) as T) : null
-  } catch {
-    return null
-  }
-}
-
-function writeStorage(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    // navegació privada o emmagatzematge bloquejat: no es recorda
-  }
-}
 
 const loadController = () => import("@/lib/player/controller")
 
@@ -215,6 +198,10 @@ export function PlayerProvider({
     return () => cancelAnimationFrame(raf)
   }, [open])
 
+  // Mentre sona o baixa la lletra, la pantalla no s'apaga
+  const playing = useStore(store, (s) => s.open && !s.scroll && s.playing)
+  useWakeLock(playing || (open && reader.autoscroll))
+
   // En desmuntar la pàgina, s'apaga tot
   useEffect(
     () => () => {
@@ -241,7 +228,7 @@ export function PlayerProvider({
       }
       // Dins el clic: el context d'àudio i el desbloqueig d'iOS
       const ctx = createUnlockedAudioContext()
-      const savedMix = restoreMix(readStorage<Record<string, unknown>>(MIX_KEY))
+      const savedMix = getPreferences().mix
       // ?estil=<id>: per provar un estil (l'enllaç de l'editor d'estils de l'admin)
       const userStyle = new URLSearchParams(window.location.search).get("estil")
       set({ open: true, scroll: false, syncable: true, status: "loading", error: null, following: true })
@@ -317,7 +304,7 @@ export function PlayerProvider({
         if (!c) return
         c.setMix(m)
         set({ mix: c.getMix() })
-        writeStorage(MIX_KEY, c.getMix())
+        setPreferences({ mix: c.getMix() })
       },
       setRate: (r) => ctrlRef.current?.setRate(r),
       setFollowing: (f) => set({ following: f }),

@@ -1,5 +1,6 @@
 import { and, eq, sql } from "drizzle-orm"
 import { db, schema } from "@/db/client"
+import { parsePreferences, type PreferencesPatch } from "@/lib/schemas/preferences"
 import { proposalCountsForUser } from "./proposals"
 
 // ─── Tipus públic de resum de compte ────────────────────────
@@ -65,6 +66,32 @@ export async function updateAccountName(
   return { ok: true as const }
 }
 
+// ─── Preferències ────────────────────────────────────────────
+
+export function getPreferences(userId: number): PreferencesPatch | null {
+  const row = db
+    .select({ preferences: schema.users.preferences })
+    .from(schema.users)
+    .where(eq(schema.users.id, userId))
+    .get()
+  return row?.preferences ? parsePreferences(row.preferences) : null
+}
+
+/** Hi afegeix els canvis (els altres camps es conserven: poden venir d'un altre dispositiu). */
+export function updatePreferences(userId: number, patch: PreferencesPatch) {
+  db.transaction((tx) => {
+    const row = tx
+      .select({ preferences: schema.users.preferences })
+      .from(schema.users)
+      .where(eq(schema.users.id, userId))
+      .get()
+    tx.update(schema.users)
+      .set({ preferences: { ...parsePreferences(row?.preferences), ...patch } })
+      .where(eq(schema.users.id, userId))
+      .run()
+  })
+}
+
 // ─── DELETE /api/account ─────────────────────────────────────
 
 export async function softDeleteAccount(userId: number): Promise<{ ok: true }> {
@@ -80,6 +107,7 @@ export async function softDeleteAccount(userId: number): Promise<{ ok: true }> {
         googleId: placeholder,
         avatarUrl: null,
         googleName: null,
+        preferences: null,
       })
       .where(eq(schema.users.id, userId))
       .run()

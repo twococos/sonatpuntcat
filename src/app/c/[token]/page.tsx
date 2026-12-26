@@ -6,6 +6,7 @@ import { SongbookViewer } from "@/components/songbooks/SongbookViewer"
 import { initialIndexFrom, toViewerData } from "@/components/songbooks/toViewerData"
 import { playerAvailabilities } from "@/db/queries/transcriptions"
 import { getT } from "@/lib/i18n"
+import { preferencesFromCookie } from "@/lib/preferences/server"
 
 interface Props {
   params: Promise<{ token: string }>
@@ -37,6 +38,7 @@ export default async function SharedPage({ params, searchParams }: Props) {
         songbook={toViewerData(canconer)}
         players={playerAvailabilities(canconer.songs.filter((s) => s.state === 0).map((s) => s.id))}
         pdfContext={{ share_token: token }}
+        preferences={await preferencesFromCookie()}
         initialIndex={initialIndexFrom((await searchParams).song)}
       />
     </>

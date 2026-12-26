@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm"
 import { blob, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from "drizzle-orm/sqlite-core"
 import type { PdfOptions } from "@/lib/schemas/canconer"
+import type { PreferencesPatch } from "@/lib/schemas/preferences"
 import type { ProposalMatch } from "@/lib/schemas/proposal"
 import type { ReportItem } from "@/lib/schemas/report"
 import type { AnalysisCompact, JobStats, WorkerDeviceInfo } from "@/lib/schemas/transcriber"
@@ -72,6 +73,8 @@ export const users = sqliteTable(
     role: text("role", { enum: ["user", "admin"] }).default("user"),
     active: integer("active").default(1),
     createdAt: text("created_at").default(sql`(datetime('now'))`),
+    // Preferències de lectura i del reproductor (schemas/preferences.ts); null = cap de triada
+    preferences: text("preferences", { mode: "json" }).$type<PreferencesPatch>(),
   },
   (t) => ({
     googleIdUnique: uniqueIndex("users_google_id_unique").on(t.googleId),

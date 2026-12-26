@@ -429,6 +429,23 @@ export const app = {
       carregant: "Carregant…",
       errorCarregar: "Error en carregar les dades del compte.",
     },
+    preferences: {
+      titol: "Preferències de lectura",
+      descripcio:
+        "Com veus les cançons a tota la web. També les pots canviar des de la barra de cada cançó, i et segueixen a qualsevol dispositiu on entris amb aquest compte.",
+      notacio: "Alteracions",
+      sostinguts: "Sostinguts",
+      bemolls: "Bemolls",
+      acords: "Acords",
+      aSobre: "Sobre la lletra",
+      aLEsquerra: "A l'esquerra",
+      mida: "Mida de la lletra",
+      autoscroll: "Velocitat de l'autoscroll",
+      mostraLabel: "Mostra",
+      mostra:
+        "<sec>Tornada</sec>\nEl <ch>D</ch>sol ja surt per <ch>A#</ch>darrere el mar\ni la gui<ch>Gm</ch>tarra comença a so<ch>A</ch>nar",
+      restaura: "Restaura els valors per defecte",
+    },
     danger: {
       titol: "Eliminar el compte",
       descripcio:

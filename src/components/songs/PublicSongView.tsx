@@ -11,6 +11,7 @@ import { PublicSongCard, type PublicSongData } from "./PublicSongCard"
 import { SongControlsBar } from "./SongControlsBar"
 import { useReaderControls } from "./useReaderControls"
 import { youtubeVideoId } from "@/lib/youtube"
+import type { PreferencesPatch } from "@/lib/schemas/preferences"
 import type { PlayerAvailability } from "@/lib/player/options"
 import { PlayerProvider, usePlayer } from "@/components/player/PlayerProvider"
 import { PlayerButton, PlayerPanel, PlayerStrip, usePlayerAllowed } from "@/components/player/PlayerPanel"
@@ -38,6 +39,8 @@ interface Props {
    * hi tenen l'autoscroll.
    */
   player?: PlayerAvailability | null
+  /** Preferències de lectura de la cookie (preferencesFromCookie), per al primer pintat. */
+  preferences?: PreferencesPatch
 }
 
 /**
@@ -51,11 +54,11 @@ interface Props {
  * reproductor (src/components/player/), en columna al costat de la targeta: cançó, acompanyament
  * i autoscroll o, si la cançó no té una sincronització prou bona, només l'autoscroll.
  */
-export function PublicSongView({ song, privateInfo, songbooks = [], player = null }: Props) {
+export function PublicSongView({ song, privateInfo, songbooks = [], player = null, preferences }: Props) {
   const t = getT()
   const router = useRouter()
   const { status } = useSession()
-  const controls = useReaderControls()
+  const controls = useReaderControls(preferences)
   const [semitones, setSemitones] = useState(0)
 
   function startCanconerWithThisSong() {

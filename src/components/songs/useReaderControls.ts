@@ -1,28 +1,25 @@
 "use client"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { scrollPxPerMs, type ScrollSpeed } from "@/lib/player/autoscroll"
+import { getPreferences, setPreferences, usePreferences } from "@/lib/preferences/client"
+import { FONT_MAX, FONT_MIN, type PreferencesPatch } from "@/lib/schemas/preferences"
 
 /**
  * Controls de lectura de les pàgines públiques (cançó i cançoner): notació,
  * lloc dels acords, mida de lletra i autoscroll. La transposició no hi és: en un cançoner cada
  * cançó té la seva, i la porta qui fa servir el hook. L'autoscroll es maneja
  * des del reproductor (components/player), que també hi posa el temps de la
- * cançó (`setSongMs`).
+ * cançó (`setSongMs`). Tot menys el que està en marxa es recorda (lib/preferences).
  */
 
-export const FONT_MIN = 12
-export const FONT_MAX = 22
-export const FONT_DEFAULT = 14
+export { FONT_MAX, FONT_MIN }
 
 export const SEMITONES_MIN = -11
 export const SEMITONES_MAX = 11
 
-export function useReaderControls() {
-  const [flats, setFlats] = useState(false)
-  /** Acords a l'esquerra de cada vers, en lloc de sobre la lletra. */
-  const [chordsLeft, setChordsLeft] = useState(false)
-  const [fontSize, setFontSize] = useState(FONT_DEFAULT)
-  const [scrollSpeed, setScrollSpeed] = useState<ScrollSpeed>("normal")
+/** `initial`: preferències llegides al servidor (preferencesFromCookie), per al primer pintat. */
+export function useReaderControls(initial?: PreferencesPatch) {
+  const { flats, chordsLeft, fontSize, scrollSpeed } = usePreferences(initial)
   const [autoscroll, setAutoscroll] = useState(false)
   /** Temps en què la cançó recorre la lletra: dona la velocitat «Normal». */
   const songMs = useRef(0)
@@ -82,10 +79,10 @@ export function useReaderControls() {
   }, [autoscroll, scrollSpeed])
 
   const fontSmaller = useCallback(() => {
-    setFontSize((f) => Math.max(FONT_MIN, f - 1))
+    setPreferences({ fontSize: Math.max(FONT_MIN, getPreferences().fontSize - 1) })
   }, [])
   const fontBigger = useCallback(() => {
-    setFontSize((f) => Math.min(FONT_MAX, f + 1))
+    setPreferences({ fontSize: Math.min(FONT_MAX, getPreferences().fontSize + 1) })
   }, [])
 
   const stopAutoscroll = useCallback(() => setAutoscroll(false), [])
@@ -93,8 +90,9 @@ export function useReaderControls() {
   const setSongMs = useCallback((ms: number) => {
     songMs.current = ms
   }, [])
-  const toggleFlats = useCallback(() => setFlats((v) => !v), [])
-  const toggleChordsLeft = useCallback(() => setChordsLeft((v) => !v), [])
+  const setScrollSpeed = useCallback((s: ScrollSpeed) => setPreferences({ scrollSpeed: s }), [])
+  const toggleFlats = useCallback(() => setPreferences({ flats: !getPreferences().flats }), [])
+  const toggleChordsLeft = useCallback(() => setPreferences({ chordsLeft: !getPreferences().chordsLeft }), [])
 
   return {
     flats,

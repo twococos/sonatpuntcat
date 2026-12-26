@@ -7,6 +7,7 @@ import { SongbookViewer } from "@/components/songbooks/SongbookViewer"
 import { initialIndexFrom, sampleTitles, toViewerData } from "@/components/songbooks/toViewerData"
 import { playerAvailabilities } from "@/db/queries/transcriptions"
 import { getT } from "@/lib/i18n"
+import { preferencesFromCookie } from "@/lib/preferences/server"
 
 interface Props {
   params: Promise<{ id: string; slug: string }>
@@ -58,6 +59,7 @@ export default async function PublicSongbookPage({ params, searchParams }: Props
         songbook={toViewerData(c)}
         players={playerAvailabilities(c.songs.filter((s) => s.state === 0).map((s) => s.id))}
         pdfContext={{ songbook_id: c.id }}
+        preferences={await preferencesFromCookie()}
         initialIndex={fromIndex >= 0 ? fromIndex : initialIndexFrom(query.song)}
       />
     </>
