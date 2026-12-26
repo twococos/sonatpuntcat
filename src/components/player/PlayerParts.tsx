@@ -45,6 +45,9 @@ function useShowChord(): (label: string | null) => string {
 /** Compassos que caben a la tira (cada compàs vol ~80 px). */
 const LANE_PX_PER_BAR = 80
 
+/** El lila del tros que es repeteix (--loop, globals.css). */
+const LOOP_COLOR = "#8b5cf6"
+
 interface LaneColors {
   accent: string
   text: string
@@ -76,6 +79,7 @@ function laneColors(el: HTMLElement): LaneColors {
  */
 function ChordLane({ compact }: { compact: boolean }) {
   const timeline = usePlayer((s) => s.timeline)
+  const loop = usePlayer((s) => s.loop)
   const actions = usePlayerActions()
   const show = useShowChord()
   const ref = useRef<HTMLCanvasElement>(null)
@@ -158,6 +162,17 @@ function ChordLane({ compact }: { compact: boolean }) {
       }
     }
     g.globalAlpha = 1
+
+    // Final del tros que es repeteix: el que ve després no sonarà
+    if (loop && loop.to < t1) {
+      const xl = Math.max(x(loop.to), 0)
+      g.fillStyle = c.bg
+      g.globalAlpha = 0.75
+      g.fillRect(xl, 0, W - xl, H)
+      g.globalAlpha = 1
+      g.fillStyle = LOOP_COLOR
+      g.fillRect(xl - 1.5, 0, 3, H)
+    }
 
     // Capçal
     g.fillStyle = c.text

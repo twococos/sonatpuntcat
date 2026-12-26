@@ -392,6 +392,18 @@ export const IconChordsAbove = (p: IconProps) =>
     p,
   )
 
+/** Repetir un tros. */
+export const IconLoop = (p: IconProps) =>
+  svg(
+    <>
+      <polyline points="17 2 21 6 17 10" />
+      <path d="M3 11.5V10a4 4 0 0 1 4-4h14" />
+      <polyline points="7 22 3 18 7 14" />
+      <path d="M21 12.5V14a4 4 0 0 1-4 4H3" />
+    </>,
+    p,
+  )
+
 /** Acords a l'esquerra: una C al costat d'una línia. */
 export const IconChordsLeft = (p: IconProps) =>
   svg(

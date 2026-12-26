@@ -27,6 +27,10 @@ import { defaultStyle, effectiveStyle } from "./styles"
 import { barStartAt, buildTimeline, type Timeline } from "./timeline"
 import { YT_EMBED_ERRORS, YT_STATE, createYouTubePlayer, type YTPlayer } from "./youtube"
 
+/** Marge abans del final del bucle en què el vídeo salta a l'inici (el seekTo no és instantani). */
+const LOOP_LEAD_MS = 60
+const LOOP_CHECK_MS = 40
+
 export type { Mix, PlayerMode }
 export type StyleSource = "fixed" | "detected" | "default" | "user"
 
@@ -113,6 +117,9 @@ export class PlayerController {
   private suspended = false
   /** Posició on ha de començar el vídeo quan estigui a punt. */
   private pendingPos: number | null = null
+  /** Tros que es repeteix (src/lib/player/loop.ts). */
+  private loop: { from: number; to: number } | null = null
+  private loopTimer: ReturnType<typeof setInterval> | null = null
   /** Amb la pestanya amagada els temporitzadors van a batzegades: l'acompanyament no pot sonar. */
   private onVisibility = () => {
     if (document.hidden && this.mode === "solo" && this.isPlaying()) this.pause()
@@ -231,6 +238,12 @@ export class PlayerController {
   private onVideoState(state: number) {
     this.ytClock?.setState(state)
     if (this.mode !== "video") return
+    // Un bucle que arriba fins al final del vídeo
+    if (state === YT_STATE.ENDED && this.loop && this.clock) {
+      this.clock.seek(this.loop.from)
+      this.clock.play()
+      return
+    }
     this.opts.onChange({ playing: state === YT_STATE.PLAYING || state === YT_STATE.BUFFERING })
   }
 
@@ -248,6 +261,7 @@ export class PlayerController {
     const clock = new AudioClock(this.ctx, this.timeline.duration, () => this.opts.onChange({ playing: false }))
     clock.seek(pos)
     clock.setRate(this.rate.solo)
+    clock.setLoop(this.loop)
     this.clock = clock
     this.applyMode()
   }
@@ -427,6 +441,7 @@ export class PlayerController {
     if (pos >= tl.duration - 500) pos = 0
     if (pos < tl.firstChordT) pos = tl.firstChordT
     pos = barStartAt(tl, pos)
+    if (this.loop && (pos < this.loop.from || pos >= this.loop.to)) pos = this.loop.from
     this.clock.seek(pos)
     const pulse = tl.pulses.find((p) => p.t >= pos) ?? tl.pulses[0]
     const delay = pulse ? this.engine.countIn(tl.pulsesPerBar, pulse.dur, this.rate.solo) : 0
@@ -463,8 +478,29 @@ export class PlayerController {
     this.engine.resync(ms)
   }
 
+  /**
+   * Repeteix un tros (o deixa de fer-ho). L'acompanyament fa la volta sense tall; el vídeo ha de
+   * saltar. Si la posició és fora del tros, hi va.
+   */
+  setLoop(loop: { from: number; to: number } | null) {
+    this.loop = loop
+    if (this.loopTimer) clearInterval(this.loopTimer)
+    this.loopTimer = null
+    if (this.clock instanceof AudioClock) this.clock.setLoop(loop)
+    this.engine.setLoop(loop)
+    if (!loop) return
+    const now = this.now()
+    if (now < loop.from || now >= loop.to) this.seek(loop.from)
+    // Amb un temporitzador, no amb els frames: amb la pestanya amagada no n'hi ha
+    this.loopTimer = setInterval(() => {
+      if (this.mode !== "video" || !this.loop || !this.clock?.playing()) return
+      if (this.clock.now() >= this.loop.to - LOOP_LEAD_MS) this.clock.seek(this.loop.from)
+    }, LOOP_CHECK_MS)
+  }
+
   destroy() {
     this.destroyed = true
+    if (this.loopTimer) clearInterval(this.loopTimer)
     document.removeEventListener("visibilitychange", this.onVisibility)
     this.engine.destroy()
     this.clock?.destroy()

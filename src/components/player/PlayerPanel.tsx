@@ -7,12 +7,12 @@
  *    plegar (l'iframe no es desmunta mai: plegar-lo no l'atura), i `PlayerStrip` és la fila de
  *    dalt de la barra de controls, amb l'acord, les seccions i un full d'ajustos.
  *  - `PlayerButton`: primer botó de la barra de controls. Obre el reproductor i després fa de
- *    play/pausa. En una cançó sense sincronització només hi ha l'autoscroll.
+ *    play/pausa, amb el de repetir al costat. En una cançó sense sincronització només hi ha l'autoscroll.
  */
 
 import { useSession } from "next-auth/react"
 import { getT } from "@/lib/i18n"
-import { IconPause, IconPlay, IconSettings, IconX, IconChevronDown, IconChevronUp } from "@/components/shared/Icons"
+import { IconLoop, IconPause, IconPlay, IconSettings, IconX, IconChevronDown, IconChevronUp } from "@/components/shared/Icons"
 import type { PlayerAvailability } from "@/lib/player/options"
 import {
   ModeSwitch,
@@ -41,6 +41,8 @@ export function PlayerButton({ syncable }: { syncable: boolean }) {
   const open = usePlayer((s) => s.open)
   const playing = useIsPlaying()
   const loading = usePlayer((s) => s.open && !s.scroll && s.status === "loading")
+  const canLoop = usePlayer((s) => !s.scroll && s.timeline !== null)
+  const looping = usePlayer((s) => s.loop !== null)
   const actions = usePlayerActions()
   if (!open) {
     return (
@@ -71,6 +73,18 @@ export function PlayerButton({ syncable }: { syncable: boolean }) {
       >
         {playing ? <IconPause /> : <IconPlay />}
       </button>
+      {canLoop && (
+        <button
+          type="button"
+          className={`public-song-btn player-loop-btn${looping ? " is-active" : ""}`}
+          onClick={actions.toggleLoop}
+          aria-pressed={looping}
+          aria-label={looping ? tp.repeteixAtura : tp.repeteix}
+          title={looping ? tp.repeteixAtura : tp.repeteix}
+        >
+          <IconLoop />
+        </button>
+      )}
     </div>
   )
 }

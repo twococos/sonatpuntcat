@@ -53,6 +53,8 @@ const TICK_MS = 25
 const LOOKAHEAD_MS = 150
 /** Diferència entre on hauria de ser el rellotge i on és que es considera un salt. */
 const JUMP_MS = 180
+/** Una nota que s'avança això al compàs (rasgueig, humanització) és del compàs, no d'abans. */
+const LOOP_EARLY_MS = 40
 
 /** Guany de cada pista a volum 1 (per equilibrar-les entre elles). */
 const TRACK_GAIN: Record<Track, number> = { acoustic: 0.32, electric: 0.3, keys: 0.3, bass: 0.55, drums: 0.5, click: 0.45 }
@@ -211,6 +213,9 @@ export class AccompanimentEngine {
   private clock: PlaybackClock | null = null
   private wasPlaying = false
   private lastNow = 0
+  private loop: { from: number; to: number } | null = null
+  /** ms que ja s'han avançat les notes programades: són de la volta següent del bucle. */
+  private ahead = 0
   private lastWall = 0
   private needReindex = true
   /** En arrencar des d'una posició concreta (compte enrere), no es toca res d'abans. */
@@ -445,6 +450,16 @@ export class AccompanimentEngine {
     }
   }
 
+  /**
+   * Bucle (el rellotge ha de fer el mateix, AudioClock.setLoop): les notes de l'inici es programen
+   * abans que el rellotge hi torni, i així no hi ha cap tall.
+   */
+  setLoop(loop: { from: number; to: number } | null) {
+    this.loop = loop
+    // Les notes de la volta següent ja programades deixen de ser bones
+    if (this.ahead) this.resync()
+  }
+
   /** Es tornarà a començar a programar des de `from` (o des d'on sigui el rellotge). */
   resync(from: number | null = null) {
     this.stopAll()
@@ -491,12 +506,21 @@ export class AccompanimentEngine {
     const now = clock.now()
     const rate = clock.rate()
     const wall = performance.now()
-    const expected = this.lastNow + (wall - this.lastWall) * rate
+    let expected = this.lastNow + (wall - this.lastWall) * rate
+    const loop = this.loop
+    const turn = loop ? loop.to - loop.from : 0
+    if (loop && this.wasPlaying && now < this.lastNow && Math.abs(now + turn - expected) <= JUMP_MS) {
+      // El rellotge ha tornat a l'inici: no és un salt, les notes ja hi són
+      expected -= turn
+      if (this.ahead) this.ahead = 0
+      else this.idx = lowerBound(this.events, loop.from - LOOP_EARLY_MS)
+    }
     if (!this.wasPlaying || this.needReindex || Math.abs(now - expected) > JUMP_MS) {
       this.stopAll()
       this.idx = lowerBound(this.events, Math.max(now, this.from ?? -Infinity))
       this.needReindex = false
       this.from = null
+      this.ahead = 0
     }
     this.wasPlaying = true
     this.lastNow = now
@@ -504,10 +528,19 @@ export class AccompanimentEngine {
 
     const ctxNow = this.ctx.currentTime
     const horizon = now + LOOKAHEAD_MS * rate
-    while (this.idx < this.events.length && this.events[this.idx].t < horizon) {
-      const ev = this.events[this.idx++]
+    for (;;) {
+      const next = this.events[this.idx]
+      if (loop && !this.ahead && now < loop.to && (!next || next.t >= loop.to - LOOP_EARLY_MS)) {
+        if (loop.to - LOOP_EARLY_MS >= horizon) break
+        this.ahead = turn
+        this.idx = lowerBound(this.events, loop.from - LOOP_EARLY_MS)
+        continue
+      }
+      if (!next || next.t + this.ahead >= horizon) break
+      const ev = next
+      this.idx++
       if ((this.levels[ev.track] ?? 0) <= 0 || this.styleLevels[ev.track] <= 0) continue
-      const when = ctxNow + (ev.t - now) / rate / 1000
+      const when = ctxNow + (ev.t + this.ahead - now) / rate / 1000
       if (when < ctxNow - 0.01) continue
       this.play(ev, Math.max(when, ctxNow), rate)
     }

@@ -9180,6 +9180,127 @@ body.report-active .public-song-floating-bar {
 .sync-hl.is-on {
   opacity: 1;
 }
+/* Tros que es repeteix (LoopLayer.tsx) */
+.sync-body-wrap,
+.public-song-floating-bar {
+  --loop: #8b5cf6;
+  --loop-dark: #6d3fe0;
+}
+.loop-box,
+.loop-hold {
+  position: absolute;
+  left: -1rem;
+  right: -1rem;
+  z-index: -2;
+  border-radius: 12px;
+  pointer-events: none;
+}
+.loop-box {
+  background: color-mix(in srgb, var(--loop) 11%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--loop) 65%, transparent);
+  transition:
+    top 0.16s ease,
+    height 0.16s ease;
+  animation: loop-in 0.18s ease;
+}
+.loop-box.is-dragging {
+  background: color-mix(in srgb, var(--loop) 18%, transparent);
+  box-shadow: inset 0 0 0 2px var(--loop);
+}
+@keyframes loop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+}
+/* Mantenint premut: s'omple fins que s'activa (HOLD_MS − HOLD_SHOW_MS) */
+.loop-hold {
+  background: linear-gradient(color-mix(in srgb, var(--loop) 22%, transparent) 0 0) left / 100% 100% no-repeat;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--loop) 35%, transparent);
+  animation: loop-hold 0.82s linear both;
+}
+@keyframes loop-hold {
+  from {
+    background-size: 0 100%;
+  }
+}
+.loop-handle {
+  position: absolute;
+  left: 50%;
+  z-index: 3;
+  width: 5.5rem;
+  height: 2.2rem;
+  margin: -1.1rem 0 0 -2.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ns-resize;
+  touch-action: none;
+  transition: top 0.16s ease;
+}
+.loop-handle::before {
+  content: "";
+  width: 2.8rem;
+  height: 0.8rem;
+  border-radius: 999px;
+  background:
+    linear-gradient(#fff 0 0) center 0.24rem / 1rem 1.5px no-repeat,
+    linear-gradient(#fff 0 0) center 0.46rem / 1rem 1.5px no-repeat,
+    var(--loop);
+  box-shadow: 0 1px 5px rgba(80, 40, 160, 0.35);
+  transition: transform 0.12s;
+}
+.loop-handle:hover::before,
+.loop-dragging .loop-handle::before {
+  transform: scale(1.15);
+}
+.loop-close {
+  position: absolute;
+  right: -1rem;
+  z-index: 3;
+  width: 1.7rem;
+  height: 1.7rem;
+  margin: -0.85rem -0.35rem 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--loop);
+  color: #fff;
+  font-size: 0.8rem;
+  cursor: pointer;
+  box-shadow: 0 1px 5px rgba(80, 40, 160, 0.35);
+}
+/* Zona de toc més gran que el botó */
+.loop-close::after {
+  content: "";
+  position: absolute;
+  inset: -0.6rem;
+}
+.loop-close:hover {
+  background: var(--loop-dark);
+}
+.loop-dragging,
+.loop-dragging .sync-body-wrap * {
+  cursor: ns-resize !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+@media (pointer: coarse) {
+  /* Mantenir premut selecciona línies, no paraules */
+  .sync-body {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+.player-loop-btn.is-active,
+.player-loop-btn.is-active:hover:not(:disabled) {
+  background: var(--loop);
+  color: #fff;
+}
+
 .sync-hl-badge {
   position: absolute;
   right: 0.5rem;

@@ -12,7 +12,7 @@
  *     línia ocupa més d'una fila, es recorre fila a fila.
  *   - `ch.is-now`: l'acord que sona
  * El scroll segueix la línia (cap al 35 % de la finestra) fins que l'usuari fa scroll a mà.
- * Clicar una línia hi salta.
+ * Clicar una línia hi salta; mantenir-hi premut i arrossegar repeteix aquell tros (LoopLayer).
  */
 
 import { useEffect, useMemo, useRef } from "react"
@@ -21,6 +21,8 @@ import { ALL_FLATS, ALL_SHARPS, respellAccidentals, transposeChord } from "@/lib
 import { chordsLeftHtml } from "@/lib/songs/chordsLeft"
 import { indexAt, occurrenceAt } from "@/lib/player/timeline"
 import { getT } from "@/lib/i18n"
+import { loopItems } from "@/lib/player/loop"
+import { LoopLayer, lineExtent, useLoopGestures } from "./LoopLayer"
 import { usePlayer, usePlayerActions, usePlayerFrame } from "./PlayerProvider"
 
 const FOLLOW_AT = 0.35
@@ -164,6 +166,9 @@ export function SyncedSongBody({
 }) {
   const t = getT()
   const html = useMemo(() => buildHtml(content, semitones, flats, chordsLeft), [content, semitones, flats, chordsLeft])
+  // Sempre el mateix objecte: si no, React torna a escriure tot l'HTML a cada render, i qui hi
+  // tenia el dit (el gest del bucle) o text seleccionat ho perd
+  const inner = useMemo(() => ({ __html: html }), [html])
   const timeline = usePlayer((s) => s.timeline)
   const following = usePlayer((s) => s.following)
   const actions = usePlayerActions()
@@ -174,6 +179,10 @@ export function SyncedSongBody({
   const badgeRef = useRef<HTMLSpanElement>(null)
   const followingRef = useRef(following)
   followingRef.current = following
+  const gestures = useLoopGestures(wrapRef, bodyRef, timeline)
+  const draggingRef = useRef(false)
+  draggingRef.current = gestures.dragging
+  const loop = usePlayer((s) => s.loop)
 
   // Estat del ressaltat (fora de React)
   const view = useRef({ occ: -2, now: null as Element | null, geo: null as LineGeometry | null })
@@ -215,17 +224,9 @@ export function SyncedSongBody({
       return null
     }
     const base = wrap.getBoundingClientRect()
-    let top = Infinity
-    let bottom = -Infinity
-    for (const r of line.getClientRects()) {
-      top = Math.min(top, r.top)
-      bottom = Math.max(bottom, r.bottom)
-    }
-    for (const chip of line.querySelectorAll(".sync-chip")) {
-      const r = chip.getBoundingClientRect()
-      top = Math.min(top, r.top)
-    }
-    if (!Number.isFinite(top)) return null
+    const extent = lineExtent(line)
+    if (!extent) return null
+    const { top, bottom } = extent
     const o = view.current.occ >= 0 ? timeline?.occurrences[view.current.occ] : null
     view.current.geo = o
       ? measureLine(
@@ -251,7 +252,7 @@ export function SyncedSongBody({
   }
 
   function follow(rect: { top: number; bottom: number } | null) {
-    if (!rect || !followingRef.current) return
+    if (!rect || !followingRef.current || draggingRef.current) return
     const target = window.innerHeight * FOLLOW_AT
     const delta = rect.top - target
     if (Math.abs(delta) > 24) window.scrollBy({ top: delta, behavior: "smooth" })
@@ -264,7 +265,12 @@ export function SyncedSongBody({
     const v = view.current
 
     // Línia que sona
-    const occ = occurrenceAt(tl.occurrences, now)
+    let occ = occurrenceAt(tl.occurrences, now)
+    if (loop) {
+      // Els límits van al compàs: pot entrar-hi la cua de la línia d'abans, que no s'ha de marcar
+      const first = loopItems(tl)[loop.first].occ
+      if (first >= 0 && occ < first) occ = first
+    }
     if (occ !== v.occ) {
       v.occ = occ
       const o = occ >= 0 ? tl.occurrences[occ] : null
@@ -311,7 +317,7 @@ export function SyncedSongBody({
   // Scroll a mà (roda, dit, tecles de pàgina): es deixa de seguir
   useEffect(() => {
     const stop = () => {
-      if (followingRef.current) actions.setFollowing(false)
+      if (followingRef.current && !draggingRef.current) actions.setFollowing(false)
     }
     const onKey = (e: KeyboardEvent) => {
       if (["PageUp", "PageDown", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) stop()
@@ -333,7 +339,7 @@ export function SyncedSongBody({
 
   function onClick(e: React.MouseEvent) {
     const tl = timeline
-    if (!tl) return
+    if (!tl || gestures.swallowClick()) return
     if ((e.target as HTMLElement).closest("a, button")) return
     const line = (e.target as HTMLElement).closest<HTMLElement>(".sync-line[data-b]")
     if (!line) return
@@ -353,7 +359,8 @@ export function SyncedSongBody({
   }
 
   return (
-    <div ref={wrapRef} className="sync-body-wrap" onClick={onClick}>
+    <div ref={wrapRef} className="sync-body-wrap" onClick={onClick} onPointerDown={gestures.onPointerDown}>
+      <LoopLayer gestures={gestures} timeline={timeline} bodyRef={bodyRef} html={html} />
       <div ref={hlRef} className="sync-hl" aria-hidden="true">
         <span ref={badgeRef} className="sync-hl-badge" hidden />
       </div>
@@ -362,7 +369,7 @@ export function SyncedSongBody({
         ref={bodyRef}
         className={`song-body sync-body${chordsLeft ? " is-chords-left" : ""}`}
         // eslint-disable-next-line react/no-danger
-        dangerouslySetInnerHTML={{ __html: html }}
+        dangerouslySetInnerHTML={inner}
       />
     </div>
   )

@@ -22,6 +22,7 @@ import { useWakeLock } from "@/hooks/useWakeLock"
 import { estimateSongMs, timelineScrollMs } from "@/lib/player/autoscroll"
 import type { ReaderControls } from "@/components/songs/useReaderControls"
 import { indexAt } from "@/lib/player/timeline"
+import { sectionLoop, type LoopRange } from "@/lib/player/loop"
 import { applyArrangement } from "@/lib/arrangement/apply"
 import type { QuickArrangement } from "@/lib/schemas/arrangement"
 
@@ -59,6 +60,8 @@ export interface PlayerUiState extends ControllerState {
   settingsOpen: boolean
   /** Mescla de l'acompanyament (mode sol). */
   mix: Mix
+  /** Tros que es repeteix. */
+  loop: LoopRange | null
   /** Estil fixat ara mateix a la BD (pot canviar si l'admin el fixa des del panell). */
   fixedStyle: string | null
 }
@@ -68,6 +71,9 @@ export interface PlayerActions {
   close: () => void
   toggle: () => void
   seek: (ms: number) => void
+  setLoop: (l: LoopRange | null) => void
+  /** Repeteix la secció que sona o, si ja es repeteix un tros, deixa de fer-ho. */
+  toggleLoop: () => void
   setTab: (t: PlayerTab) => void
   setStyle: (s: string) => void
   setMix: (m: Partial<Mix>) => void
@@ -98,6 +104,9 @@ interface PlayerContextValue {
 
 const PlayerContext = createContext<PlayerContextValue | null>(null)
 
+/** Clicar l'inici del tros que es repeteix pot caure una mica abans: encara hi és. */
+const LOOP_EDGE_MS = 400
+
 const loadController = () => import("@/lib/player/controller")
 
 function initialState(song: PlayerSong): PlayerUiState {
@@ -123,6 +132,7 @@ function initialState(song: PlayerSong): PlayerUiState {
     videoCollapsed: false,
     settingsOpen: false,
     mix: { ...DEFAULT_MIX },
+    loop: null,
     fixedStyle: song.rhythm,
   }
 }
@@ -260,8 +270,28 @@ export function PlayerProvider({
       })
     }
 
+    const setLoop = (loop: LoopRange | null) => {
+      ctrlRef.current?.setLoop(loop)
+      set(loop ? { loop, following: true } : { loop })
+    }
+
+    /** Salta a `ms`. Fora del tros que es repeteix, el desfà. */
+    const seek = (ms: number) => {
+      const { loop } = store.getState()
+      if (loop && ms >= loop.from - LOOP_EDGE_MS && ms < loop.to) ms = Math.max(ms, loop.from)
+      else if (loop) setLoop(null)
+      ctrlRef.current?.seek(ms)
+      set({ following: true })
+    }
+
     return {
       start,
+      setLoop,
+      toggleLoop: () => {
+        const { timeline, loop, scroll } = store.getState()
+        if (scroll || !timeline || !ctrlRef.current) return
+        setLoop(loop ? null : sectionLoop(timeline, ctrlRef.current.now()))
+      },
       close: () => {
         readerRef.current.stopAutoscroll()
         ctrlRef.current?.destroy()
@@ -273,10 +303,7 @@ export function PlayerProvider({
         else if (ctrlRef.current) ctrlRef.current.toggle()
         else start()
       },
-      seek: (ms) => {
-        ctrlRef.current?.seek(ms)
-        set({ following: true })
-      },
+      seek,
       // Canviar de pestanya conserva si estava en marxa o en pausa
       setTab: (tab) => {
         const c = ctrlRef.current
@@ -284,6 +311,7 @@ export function PlayerProvider({
         if (tab === "scroll") {
           if (scroll) return
           const wasPlaying = c?.isPlaying() ?? false
+          setLoop(null)
           c?.setSuspended(true)
           set({ scroll: true })
           if (wasPlaying) readerRef.current.toggleAutoscroll()
@@ -338,8 +366,7 @@ export function PlayerProvider({
         let target = i + dir
         if (dir === -1 && i >= 0 && now - tl.sections[i].start > 2000) target = i
         target = Math.min(Math.max(target, 0), tl.sections.length - 1)
-        c.seek(tl.sections[target].start)
-        set({ following: true })
+        seek(tl.sections[target].start)
       },
       now: () => ctrlRef.current?.now() ?? 0,
       prefetch: () => {
@@ -359,7 +386,7 @@ export function PlayerProvider({
     return () => mo.disconnect()
   }, [open])
 
-  // Teclat: Espai (play/pausa) i Maj+fletxes (secció), només amb el reproductor obert
+  // Teclat: Espai (play/pausa), L (repeteix la secció) i Maj+fletxes (secció), només amb el reproductor obert
   useEffect(() => {
     if (!open) return
     function onKey(e: KeyboardEvent) {
@@ -371,6 +398,8 @@ export function PlayerProvider({
       } else if (e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
         e.preventDefault()
         actions.stepSection(e.key === "ArrowLeft" ? -1 : 1)
+      } else if (e.key.toLowerCase() === "l" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        actions.toggleLoop()
       }
     }
     window.addEventListener("keydown", onKey)

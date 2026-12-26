@@ -69,6 +69,9 @@ export class AudioClock implements MediaClock {
   private running = false
   private speed = 1
   private smooth = new Smoother()
+  private loop: { from: number; to: number } | null = null
+  /** Ja ha fet alguna volta: el que se sent encara pot ser el final de l'anterior. */
+  private wrapped = false
 
   constructor(
     private ctx: AudioContext,
@@ -76,9 +79,23 @@ export class AudioClock implements MediaClock {
     private onEnd: () => void,
   ) {}
 
+  /** Bucle sense tall: en arribar a `to`, el temps continua des de `from` amb la fracció exacta. */
+  setLoop(loop: { from: number; to: number } | null) {
+    this.loop = loop
+    this.wrapped = false
+  }
+
   now(): number {
     if (!this.running) return this.pos
-    const t = this.pos + (this.ctx.currentTime - this.anchorCtx) * 1000 * this.speed
+    let t = this.pos + (this.ctx.currentTime - this.anchorCtx) * 1000 * this.speed
+    const l = this.loop
+    if (l && t >= l.to) {
+      const turns = Math.floor((t - l.from) / (l.to - l.from))
+      this.anchorCtx += (turns * (l.to - l.from)) / 1000 / this.speed
+      t -= turns * (l.to - l.from)
+      this.wrapped = true
+      this.smooth.reset()
+    }
     if (t >= this.duration) {
       this.pos = this.duration
       this.running = false
@@ -92,7 +109,10 @@ export class AudioClock implements MediaClock {
   heardNow(): number {
     if (!this.running) return this.pos
     const latency = this.ctx.outputLatency || this.ctx.baseLatency || 0
-    const raw = this.pos + (this.ctx.currentTime - latency - this.anchorCtx) * 1000 * this.speed
+    let raw = this.pos + (this.ctx.currentTime - latency - this.anchorCtx) * 1000 * this.speed
+    const l = this.loop
+    if (l && raw >= l.to) raw = l.from + ((raw - l.from) % (l.to - l.from))
+    else if (l && this.wrapped && raw < l.from) raw += l.to - l.from
     return Math.min(this.smooth.read(raw, true, this.speed), this.duration)
   }
 
@@ -109,6 +129,7 @@ export class AudioClock implements MediaClock {
     if (this.running) return
     this.anchorCtx = this.ctx.currentTime + delay
     this.running = true
+    this.wrapped = false
     this.smooth.reset()
   }
 
@@ -121,6 +142,7 @@ export class AudioClock implements MediaClock {
   seek(ms: number) {
     this.pos = Math.min(Math.max(ms, 0), this.duration)
     this.anchorCtx = this.ctx.currentTime
+    this.wrapped = false
     this.smooth.reset()
   }
 
