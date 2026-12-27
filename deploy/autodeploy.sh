@@ -15,7 +15,7 @@
 set -euo pipefail
 
 # El stack és allà on viu aquest script: el docker-compose.yml és el seu
-# veí. Així el fitxer funciona a /opt/canconer, a ~/guitarreopuntcat o on
+# veí. Així el fitxer funciona a /opt/canconer, a ~/sonatpuntcat o on
 # el posis, sense editar res ni haver de passar STACK_DIR des del cron.
 # Es pot forçar igualment amb STACK_DIR=/una/altra/ruta.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

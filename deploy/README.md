@@ -1,6 +1,6 @@
 # Desplegament d'El Cançoner al home server
 
-Guia completa per posar guitarreo.cat en producció a un Ubuntu Server amb
+Guia completa per posar sonat.cat en producció a un Ubuntu Server amb
 Docker Compose i Nginx Proxy Manager, amb actualització automàtica a cada
 push a `main`.
 
@@ -89,7 +89,7 @@ La copiarem al servidor al pas 2.3.
 ## Part 2 — Configuració al servidor
 
 > **Nota sobre les rutes.** Aquesta guia usa `/opt/canconer`, però el stack
-> pot viure on vulguis — per exemple `~/guitarreopuntcat`. Si el canvies,
+> pot viure on vulguis — per exemple `~/sonatpuntcat`. Si el canvies,
 > adapta totes les rutes d'aquesta guia, inclosa la variable `STACK_DIR`
 > del cron (Part 4). Res del codi depèn d'aquesta ubicació.
 
@@ -157,7 +157,7 @@ Cal omplir, com a mínim:
 | --------------------------------------- | ----------------------------------------------- |
 | `GHCR_OWNER`                            | `twococos` (en minúscules)                      |
 | `AUTH_SECRET`                           | Genera'l amb `openssl rand -base64 32`          |
-| `AUTH_URL`                              | `https://guitarreo.cat` — el domini públic real |
+| `AUTH_URL`                              | `https://www.sonat.cat` — el domini públic real |
 | `NEXT_PUBLIC_SITE_URL`                  | El mateix domini                                |
 | `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` | Els de Google Cloud Console                     |
 
@@ -169,13 +169,13 @@ A [Google Cloud Console](https://console.cloud.google.com/apis/credentials) →
 el teu client OAuth → **URIs de redirecció autoritzats** → afegeix:
 
 ```
-https://guitarreo.cat/api/auth/callback/google
+https://www.sonat.cat/api/auth/callback/google
 ```
 
 I a **Orígens de JavaScript autoritzats**:
 
 ```
-https://guitarreo.cat
+https://www.sonat.cat
 ```
 
 Pots deixar-hi també els de `localhost:3000` per seguir desenvolupant.
@@ -225,7 +225,7 @@ Al teu NPM, crea un **Proxy Host**:
 
 | Camp                  | Valor                                                |
 | --------------------- | ---------------------------------------------------- |
-| Domain Names          | `guitarreo.cat` (i `www.guitarreo.cat` si el vols)   |
+| Domain Names          | `www.sonat.cat`                                      |
 | Scheme                | `http`                                               |
 | Forward Hostname / IP | La IP del servidor a la xarxa Docker, o `172.17.0.1` |
 | Forward Port          | `3000`                                               |
@@ -234,6 +234,9 @@ Al teu NPM, crea un **Proxy Host**:
 
 A la pestanya **SSL**: certificat Let's Encrypt nou, **Force SSL** i **HTTP/2**
 activats.
+
+Per al domini sense `www`, crea a part un **Redirection Host**: `sonat.cat` →
+`https://www.sonat.cat`, codi 301, amb **Preserve Path** i el seu certificat SSL.
 
 ### Sobre el `Forward Hostname`
 
@@ -351,10 +354,10 @@ L'únic que cal salvar és `/opt/canconer/data/`. Un backup diari en calent,
 consistent gràcies a l'API `.backup` de SQLite:
 
 ```bash
-tee ~/guitarreopuntcat/backup.sh > /dev/null <<'EOF'
+tee ~/sonatpuntcat/backup.sh > /dev/null <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
-STACK_DIR="${STACK_DIR:-$HOME/guitarreopuntcat}"
+STACK_DIR="${STACK_DIR:-$HOME/sonatpuntcat}"
 DEST="$STACK_DIR/backups"
 mkdir -p "$DEST"
 STAMP="$(date +%Y%m%d-%H%M)"
@@ -373,13 +376,13 @@ mv "$STACK_DIR/data/canconer-backup.db" "$DEST/canconer-$STAMP.db"
 # Conserva els 14 més recents.
 ls -1t "$DEST"/canconer-*.db | tail -n +15 | xargs -r rm --
 EOF
-chmod +x ~/guitarreopuntcat/backup.sh
+chmod +x ~/sonatpuntcat/backup.sh
 ```
 
 I al cron:
 
 ```cron
-0 4 * * * $HOME/guitarreopuntcat/backup.sh >> $HOME/canconer-backup.log 2>&1
+0 4 * * * $HOME/sonatpuntcat/backup.sh >> $HOME/canconer-backup.log 2>&1
 ```
 
 ---

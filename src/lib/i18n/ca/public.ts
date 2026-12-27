@@ -3,7 +3,7 @@
 export const public_ = {
   nav: {
     inici: "Inici",
-    wordmark: "guitarreo.cat",
+    wordmark: "sonat.cat",
     navPrincipal: "Principal",
     cancons: "Cançons",
     canconers: "Cançoners",
@@ -42,7 +42,7 @@ export const public_ = {
 
   home: {
     claim: "Acords i lletres en català — i un editor de cançoners propi.",
-    wordmark: "guitarreo.cat",
+    wordmark: "sonat.cat",
     creaCanconerCta: "Crea un cançoner",
     exploraElCataleg: "Explora el catàleg",
     ultimesIncorporades: "Últimes incorporades",
@@ -398,7 +398,7 @@ export const public_ = {
     donVe: "D'on ve",
     perQue: "Per què",
     queEsText:
-      "guitarreo.cat és un lloc per trobar la lletra i els acords de les cançons que t'agraden, i per crear-te els teus propis cançoners imprimibles. Pots transposar qualsevol cançó a la tonalitat que t'encaixi millor i exportar el resultat en PDF.",
+      "sonat.cat és un lloc per trobar la lletra i els acords de les cançons que t'agraden, i per crear-te els teus propis cançoners imprimibles. Pots transposar qualsevol cançó a la tonalitat que t'encaixi millor i exportar el resultat en PDF.",
     donVeText:
       "Va començar com una eina personal per cantar amb els amics i ha crescut fins a esdevenir aquest petit catàleg col·laboratiu. Tothom pot proposar cançons noves; un equip petit les revisa abans de publicar-les.",
     perQueText:
@@ -409,7 +409,7 @@ export const public_ = {
     titol: "Contacte",
     lede: "Suggeriments, errades, propostes de cançons o qualsevol altra cosa.",
     emailTitol: "Email",
-    emailAdresa: "hola@guitarreo.cat",
+    emailAdresa: "hola@sonat.cat",
     quiSomTitol: "Qui som",
     formulariTitol: "Formulari de contacte",
     formulariPropertyament: "(Properament) formulari per a missatges directes sense sortir de la web. Mentrestant, escriu-nos al correu de dalt.",

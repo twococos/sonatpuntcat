@@ -73,7 +73,7 @@ export const app = {
       crearPrimer: "Crear el primer",
       cancons: (n: number) => `Cançons (${n})`,
       publicar: "Publica a la web",
-      publicarHint: "Es podrà trobar al cercador i a la portada de guitarreo.cat",
+      publicarHint: "Es podrà trobar al cercador i a la portada de sonat.cat",
       retirar: "Retira de la web",
       public: "Públic",
       veurePublic: "Obre la pàgina pública",

@@ -7,7 +7,7 @@ import "./globals.css"
 
 export const metadata: Metadata = {
   title: {
-    default: "guitarreo.cat — Acords i lletres en català",
+    default: "sonat.cat — Acords i lletres en català",
     template: "%s",
   },
   description:

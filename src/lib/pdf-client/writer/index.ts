@@ -78,8 +78,8 @@ export async function writePdf(
   const pdf = await PDFDocument.create()
   pdf.registerFontkit(fastFontkit)
   pdf.setTitle(meta.title, { showInWindowTitleBar: true })
-  pdf.setCreator("guitarreo.cat")
-  pdf.setProducer("guitarreo.cat")
+  pdf.setCreator("sonat.cat")
+  pdf.setProducer("sonat.cat")
   pdf.setLanguage("ca-ES")
 
   const fonts = new FontCache(pdf, frame.doc)

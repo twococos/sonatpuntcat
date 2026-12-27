@@ -90,7 +90,7 @@ export const common = {
   pdfDocument: {
     index: "Índex",
     generatEl: (data: string) => `Generat el ${data}`,
-    marca: "guitarreo.cat",
+    marca: "sonat.cat",
     glossari: "Acords",
   },
   // Diagrames d'acords (src/lib/chords/diagram.ts): web i PDF.

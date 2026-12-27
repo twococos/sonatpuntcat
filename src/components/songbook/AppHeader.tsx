@@ -15,7 +15,7 @@ interface AppHeaderProps {
 /**
  * Capçalera homogènia per a les pàgines de /app.
  *
- * Mostra el logo + wordmark "guitarreo.cat" (igual que PublicNav) seguit
+ * Mostra el logo + wordmark "sonat.cat" (igual que PublicNav) seguit
  * d'un separador "/" i el subtítol contextual de la pàgina. Reutilitza
  * el wordmark del diccionari i18n existent (t.public.nav.wordmark).
  */
