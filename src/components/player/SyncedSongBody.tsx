@@ -359,7 +359,7 @@ export function SyncedSongBody({
   }
 
   return (
-    <div ref={wrapRef} className="sync-body-wrap" onClick={onClick} onPointerDown={gestures.onPointerDown}>
+    <div ref={wrapRef} className={`sync-body-wrap${gestures.shown ? " has-loop" : ""}`} onClick={onClick} onPointerDown={gestures.onPointerDown}>
       <LoopLayer gestures={gestures} timeline={timeline} bodyRef={bodyRef} html={html} />
       <div ref={hlRef} className="sync-hl" aria-hidden="true">
         <span ref={badgeRef} className="sync-hl-badge" hidden />

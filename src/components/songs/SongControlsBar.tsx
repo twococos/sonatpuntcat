@@ -1,5 +1,5 @@
 "use client"
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import { getT } from "@/lib/i18n"
 import { IconChordsAbove, IconChordsLeft, IconSharp, IconFlat } from "@/components/shared/Icons"
 import { usePlayerActions } from "@/components/player/PlayerProvider"
@@ -14,12 +14,48 @@ import {
 } from "./useReaderControls"
 
 /**
+ * Compacta la fila el mínim perquè hi càpiga: `data-fit` 0 (tot), 1 («0» en lloc d'«Original») o 2
+ * (menú «Aa»). Es mesura de debò, no per amplada de pantalla: els botons que hi ha depenen de la
+ * pàgina i del reproductor.
+ */
+function useFitRow(barRef: RefObject<HTMLElement | null>, rowRef: RefObject<HTMLElement | null>) {
+  const fit = useCallback(() => {
+    const row = rowRef.current
+    if (!row) return
+    row.classList.add("is-measuring")
+    for (const level of ["0", "1", "2"]) {
+      row.dataset.fit = level
+      if (row.scrollWidth <= row.clientWidth) break
+    }
+    row.classList.remove("is-measuring")
+  }, [rowRef])
+
+  useLayoutEffect(fit)
+
+  useEffect(() => {
+    const bar = barRef.current
+    const row = rowRef.current
+    if (!bar || !row) return
+    const ro = new ResizeObserver(fit)
+    ro.observe(bar)
+    // Botons que apareixen sense que es torni a pintar la barra (el de repetir)
+    const mo = new MutationObserver(fit)
+    mo.observe(row, { childList: true, subtree: true })
+    return () => {
+      ro.disconnect()
+      mo.disconnect()
+    }
+  }, [barRef, fit, rowRef])
+}
+
+/**
  * Barra flotant de controls de les pàgines públiques: transposició, notació,
  * lloc dels acords, mida i afinador. Va dins el PlayerProvider. `children` s'afegeix al principi (el play del reproductor, i
  * anterior/següent al visor de cançoners). `top` és la fila del reproductor en pantalles
  * estretes, a sobre dels controls dins el mateix requadre.
  *
- * Al mòbil, notació, lloc dels acords i mida van en un menú que obre el botó «Aa».
+ * Si no hi cap tot, primer «Original» passa a «0» i, si encara no, notació, lloc dels acords i mida
+ * van en un menú que obre el botó «Aa» (`useFitRow`).
  */
 export function SongControlsBar({
   controls: c,
@@ -46,6 +82,9 @@ export function SongControlsBar({
 
   const { pause } = usePlayerActions()
   const [textMenu, setTextMenu] = useState(false)
+  const barRef = useRef<HTMLDivElement>(null)
+  const rowRef = useRef<HTMLDivElement>(null)
+  useFitRow(barRef, rowRef)
   const textMenuRef = useRef<HTMLDivElement>(null)
   const textBtnRef = useRef<HTMLButtonElement>(null)
 
@@ -72,10 +111,10 @@ export function SongControlsBar({
   }
 
   return (
-    <div className="public-song-floating-bar" role="toolbar" aria-label={tc.ariaLabel}>
+    <div ref={barRef} className="public-song-floating-bar" role="toolbar" aria-label={tc.ariaLabel}>
       <div className="public-song-floating-bar-inner">
         {top}
-        <div className="public-song-bar-row">
+        <div ref={rowRef} className="public-song-bar-row">
           {children}
           <div className="public-song-bar-group" aria-label={tc.transposicio}>
             <button

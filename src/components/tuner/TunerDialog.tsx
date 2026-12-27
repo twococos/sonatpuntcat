@@ -32,7 +32,28 @@ const TONE_S = 1.6
 const RANGE_CENTS = 50
 const RANGE_DEG = 130
 
-type Mic = "asking" | "on" | "denied" | "missing"
+/** `insecure`: sense HTTPS (ni localhost) el navegador no dona el micròfon ni ho pregunta. */
+type Mic = "asking" | "on" | "denied" | "missing" | "busy" | "insecure"
+
+const MIC_KEY = "tuner.mic"
+/** Per sota d'això no arriba res: ni el soroll de fons d'un micròfon obert. */
+const DEAD_RMS = 0.00005
+const DEAD_MS = 4000
+
+/** Micròfon triat: és de cada aparell, no va amb les preferències del compte. */
+function savedMic(): string {
+  try {
+    return localStorage.getItem(MIC_KEY) ?? ""
+  } catch {
+    return ""
+  }
+}
+
+function micError(e: unknown): Mic {
+  const name = e instanceof DOMException ? e.name : ""
+  if (name === "NotFoundError" || name === "OverconstrainedError") return "missing"
+  return name === "NotReadableError" || name === "AbortError" ? "busy" : "denied"
+}
 type Hint = "idle" | "low" | "high" | "ok"
 
 interface View {
@@ -50,6 +71,11 @@ export function TunerDialog({ ctx, flats, onClose }: { ctx: AudioContext; flats:
   const { tuning, a4 } = usePreferences()
   const strings = TUNINGS[tuning]
   const [mic, setMic] = useState<Mic>("asking")
+  /** Micròfon triat i intent: canviar-ne qualsevol el torna a demanar. */
+  const [source, setSource] = useState(() => ({ id: savedMic(), attempt: 0 }))
+  const [mics, setMics] = useState<{ id: string; label: string }[]>([])
+  const [currentMic, setCurrentMic] = useState("")
+  const [dead, setDead] = useState(false)
   const [view, setView] = useState<View>(IDLE)
   const [fixed, setFixed] = useState<number | null>(null)
   const [done, setDone] = useState<ReadonlySet<number>>(new Set())
@@ -65,16 +91,23 @@ export function TunerDialog({ ctx, flats, onClose }: { ctx: AudioContext; flats:
   // Micròfon, sense els filtres de veu (que es mengen les cordes)
   useEffect(() => {
     let stream: MediaStream | null = null
-    let source: MediaStreamAudioSourceNode | null = null
+    let input: MediaStreamAudioSourceNode | null = null
     let gone = false
-    void (async () => {
+    setMic("asking")
+    setDead(false)
+    const open = async () => {
       if (!navigator.mediaDevices?.getUserMedia) {
-        setMic("missing")
+        setMic(window.isSecureContext ? "missing" : "insecure")
         return
       }
       try {
         const s = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false,
+            ...(source.id ? { deviceId: { ideal: source.id } } : {}),
+          },
         })
         if (gone) {
           s.getTracks().forEach((x) => x.stop())
@@ -82,23 +115,31 @@ export function TunerDialog({ ctx, flats, onClose }: { ctx: AudioContext; flats:
         }
         stream = s
         void ctx.resume()
-        source = ctx.createMediaStreamSource(s)
+        input = ctx.createMediaStreamSource(s)
         const node = ctx.createAnalyser()
         node.fftSize = FFT_SIZE
-        source.connect(node)
+        input.connect(node)
         setAnalyser(node)
         setMic("on")
+        setCurrentMic(s.getAudioTracks()[0]?.getSettings().deviceId ?? "")
+        // Els noms només se saben amb el permís donat
+        const devices = await navigator.mediaDevices.enumerateDevices()
+        if (gone) return
+        setMics(devices.filter((d) => d.kind === "audioinput" && d.label).map((d) => ({ id: d.deviceId, label: d.label })))
       } catch (e) {
-        if (!gone) setMic(e instanceof DOMException && e.name === "NotFoundError" ? "missing" : "denied")
+        if (!gone) setMic(micError(e))
       }
-    })()
+    }
+    // Ajornat: en desenvolupament React munta dos cops, i es demanaria dos cops
+    const timer = setTimeout(() => void open(), 0)
     return () => {
       gone = true
-      source?.disconnect()
+      clearTimeout(timer)
+      input?.disconnect()
       stream?.getTracks().forEach((x) => x.stop())
       setAnalyser(null)
     }
-  }, [ctx])
+  }, [ctx, source])
 
   useEffect(() => {
     panelRef.current?.focus({ preventScroll: true })
@@ -134,6 +175,7 @@ export function TunerDialog({ ctx, flats, onClose }: { ctx: AudioContext; flats:
     let locked = false
     let level = 0
     let advanceAt = 0
+    let aliveAt = last
 
     const frame = (now: number) => {
       const dt = Math.min(now - last, 50) / 1000
@@ -142,7 +184,10 @@ export function TunerDialog({ ctx, flats, onClose }: { ctx: AudioContext; flats:
         detectedAt = now
         analyser.getFloatTimeDomainData(buf)
         const deaf = now < deafUntil.current
-        level = deaf ? 0 : Math.max(Math.min(rms(buf) * 12, 1), level * 0.9)
+        const loud = rms(buf)
+        if (loud > DEAD_RMS) aliveAt = now
+        setDead(now - aliveAt > DEAD_MS)
+        level = deaf ? 0 : Math.max(Math.min(loud * 12, 1), level * 0.9)
         const p = deaf ? null : detectPitch(buf, ctx.sampleRate)
         if (p) {
           const m = hzToMidi(p.hz, a4)
@@ -256,14 +301,13 @@ export function TunerDialog({ ctx, flats, onClose }: { ctx: AudioContext; flats:
 
   const active = fixed ?? view.string
   const note = view.midi ?? (fixed !== null ? strings[fixed] : null)
+  const failed = mic !== "on" && mic !== "asking"
   const message =
-    mic === "asking"
-      ? t.demanant
-      : mic === "denied"
-        ? t.sensePermis
-        : mic === "missing"
-          ? t.senseMicro
-          : view.hint === "idle"
+    mic !== "on"
+      ? t.micro[mic]
+      : dead
+        ? t.microMut
+        : view.hint === "idle"
             ? done.size > 0 && done.size === strings.length
               ? t.totes
               : fixed !== null
@@ -350,7 +394,12 @@ export function TunerDialog({ ctx, flats, onClose }: { ctx: AudioContext; flats:
           </div>
         </div>
 
-        <p className={`tuner-message is-${mic === "denied" || mic === "missing" ? "error" : view.hint}`}>{message}</p>
+        <p className={`tuner-message is-${failed || dead ? "error" : view.hint}`}>{message}</p>
+        {failed && mic !== "insecure" && (
+          <button type="button" className="tuner-retry" onClick={() => setSource((s) => ({ ...s, attempt: s.attempt + 1 }))}>
+            {t.tornaHi}
+          </button>
+        )}
 
         {strings.length > 0 && (
           <div className="tuner-strings" role="group" aria-label={t.cordes}>
@@ -391,6 +440,29 @@ export function TunerDialog({ ctx, flats, onClose }: { ctx: AudioContext; flats:
             </button>
           </span>
         </div>
+        {mics.length > 1 && (
+          <select
+            className="tuner-mic"
+            value={currentMic}
+            onChange={(e) => {
+              const id = e.target.value
+              try {
+                localStorage.setItem(MIC_KEY, id)
+              } catch {
+                // no es recorda
+              }
+              setSource((s) => ({ ...s, id }))
+            }}
+            aria-label={t.triaMicro}
+            title={t.triaMicro}
+          >
+            {mics.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
     </div>,
     document.body,

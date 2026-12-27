@@ -2,8 +2,8 @@
 /**
  * LoopLayer — el tros que es repeteix, dibuixat a sobre de la lletra que segueix la reproducció.
  *
- * El requadre lila va darrere del text; les nanses (canviar on comença i on acaba) i la creu
- * (deixar de repetir), a sobre. `useLoopGestures` hi afegeix la selecció: mantenir premut un segon
+ * La franja lila va darrere del text; les nanses, a la vora esquerra (on comença i on acaba), i la
+ * creu (deixar de repetir), a dins a la dreta. `useLoopGestures` hi afegeix la selecció: mantenir premut un segon
  * sobre la lletra i arrossegar. Amb el ratolí, el que s'arrossega durant el segon d'espera ja hi
  * compta; amb el dit, moure's abans és fer scroll.
  *
@@ -64,6 +64,8 @@ export interface LoopGestures {
   /** El que es veu: el que s'està arrossegant o el que sona. */
   shown: LoopRange | null
   dragging: boolean
+  /** Nansa que s'està arrossegant. */
+  held: "start" | "end" | null
   /** Línies on s'està mantenint premut, mentre no s'activa. */
   holding: { a: number; b: number } | null
   onPointerDown: (e: React.PointerEvent) => void
@@ -82,6 +84,7 @@ export function useLoopGestures(
   const [draft, setDraft] = useState<LoopRange | null>(null)
   const [holding, setHolding] = useState<{ a: number; b: number } | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [held, setHeld] = useState<"start" | "end" | null>(null)
   const drag = useRef<Drag | null>(null)
   const draftRef = useRef<LoopRange | null>(null)
   const swallow = useRef(false)
@@ -98,6 +101,7 @@ export function useLoopGestures(
     drag.current = null
     setHolding(null)
     setDragging(false)
+    setHeld(null)
     show(null)
   }, [show])
 
@@ -163,6 +167,7 @@ export function useLoopGestures(
       e.stopPropagation()
       drag.current = { kind: edge, pointer: e.pointerId, y: e.clientY, base: loop }
       show(loop)
+      setHeld(edge)
       capture(e.pointerId)
     },
     [capture, loop, show],
@@ -260,7 +265,7 @@ export function useLoopGestures(
     return s
   }, [])
 
-  return { shown: draft ?? loop, dragging, holding, onPointerDown, grab, swallowClick }
+  return { shown: draft ?? loop, dragging, held, holding, onPointerDown, grab, swallowClick }
 }
 
 interface Box {
@@ -312,7 +317,7 @@ export function LoopLayer({
         top = Math.min(top, e.top)
         bottom = Math.max(bottom, e.bottom)
       }
-      return Number.isFinite(top) ? { top: top - base - 6, height: bottom - top + 12 } : null
+      return Number.isFinite(top) ? { top: top - base - 3, height: bottom - top + 6 } : null
     }
     const segs = shown && timeline ? loopSegments(timeline, shown) : []
     setBoxes(
@@ -338,7 +343,7 @@ export function LoopLayer({
           {b.start && (
             <>
               <div
-                className="loop-handle"
+                className={`loop-handle is-start${g.held === "start" ? " is-held" : ""}`}
                 style={{ top: b.top }}
                 title={tp.repeteixInici}
                 onPointerDown={(e) => g.grab("start", e)}
@@ -359,7 +364,7 @@ export function LoopLayer({
           )}
           {b.end && (
             <div
-              className="loop-handle"
+              className={`loop-handle is-end${g.held === "end" ? " is-held" : ""}`}
               style={{ top: b.top + b.height }}
               title={tp.repeteixFinal}
               onPointerDown={(e) => g.grab("end", e)}
