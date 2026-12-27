@@ -17,7 +17,7 @@ import { loopForBlocks, loopSegments, moveLoopEdge, type LoopRange } from "@/lib
 import type { Timeline } from "@/lib/player/timeline"
 import { usePlayer, usePlayerActions } from "./PlayerProvider"
 
-/** Temps que s'ha de mantenir premut; l'animació comença una mica després de prémer. */
+/** Temps que s'ha de mantenir premut; la vora lila surt una mica després de prémer. */
 const HOLD_MS = 1000
 const HOLD_SHOW_MS = 180
 /** Moviment del dit que ja és fer scroll. */

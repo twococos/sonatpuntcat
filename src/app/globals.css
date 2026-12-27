@@ -2303,7 +2303,7 @@ body:has(#admin-tabs),
 body:has(#mc-main),
 body:has(.account-page),
 body:has(.public-nav) {
-  overflow: auto;
+  overflow: visible;
   height: auto;
   display: block;
 }
@@ -5549,9 +5549,9 @@ div[data-block="section"]:hover .wsec {
 .public-song-floating-bar-inner {
   pointer-events: auto;
   position: relative;
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  /* Sense backdrop-filter: al Firefox d'Android, amb la barra d'adreces que s'amaga, trenca el
+     pintat dels elements fixos de baix */
+  background: #fff;
   border: 1px solid var(--border);
   border-radius: 1.6rem;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.14);
@@ -6788,15 +6788,20 @@ input[type="text"].search-hero-input:focus {
   inset: 0;
   z-index: 30;
   background: rgba(247, 247, 245, 0.4);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.18s ease;
+  transition:
+    opacity 0.18s ease,
+    visibility 0.18s;
 }
 body:has(.search-hero:not(.search-hero--compact):focus-within) .search-hero-backdrop,
 body:has(.search-hero.search-hero--expandable.is-expanded) .search-hero-backdrop {
   opacity: 1;
+  visibility: visible;
+  /* Només mentre es veu (vegeu .public-song-floating-bar-inner) */
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   pointer-events: auto;
 }
 
@@ -7316,6 +7321,15 @@ a.songbooks-index-page:hover {
 @media (max-width: 640px) {
   .songs-index-title {
     font-size: 1.9rem;
+  }
+  /* El toggle, a sota: al costat no hi cap i eixamplava la pàgina */
+  .songs-index-az-bar {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .songs-index-az-pills {
+    flex-basis: 100%;
+    padding-left: 0;
   }
   .songs-index-az-pill {
     min-width: 1.85rem;
@@ -9219,24 +9233,28 @@ body.report-active .public-song-floating-bar {
     top 0.16s ease,
     height 0.16s ease,
     background 0.15s;
-  animation: loop-in 0.2s ease;
+  animation: loop-open 0.2s cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 .loop-box.is-dragging {
   background: #e6dcfd;
 }
-@keyframes loop-in {
+/* S'obre de la vora cap a la dreta */
+@keyframes loop-open {
   from {
-    opacity: 0;
+    clip-path: inset(0 calc(100% - 3px) 0 0);
+  }
+  to {
+    clip-path: inset(0);
   }
 }
-/* Mantenint premut: s'omple fins que s'activa (HOLD_MS − HOLD_SHOW_MS) */
+/* Mantenint premut només hi ha la vora; en activar-se, la caixa s'obre (.loop-box) */
 .loop-hold {
-  background: linear-gradient(#e6dcfd 0 0) left / 100% 100% no-repeat;
-  animation: loop-hold 0.82s linear both;
+  animation: loop-hold 0.18s ease;
 }
 @keyframes loop-hold {
   from {
-    background-size: 0 100%;
+    opacity: 0;
+    transform: scaleY(0.3);
   }
 }
 /* Nanses: pestanyes a la vora esquerra, entre la vora i el text. La zona de toc s'estén cap enfora. */
